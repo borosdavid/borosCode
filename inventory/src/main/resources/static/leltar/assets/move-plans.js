@@ -188,8 +188,10 @@
         try {
             for (const {origin, rows, save} of groups) {
                 try {
-                    const {plan} = await save();
-                    rememberPlan(plan);
+                    const detail = await save();
+                    const {plan} = detail;
+                    if (opened === plan.id) drawPlan(detail);
+                    else rememberPlan(plan);
                     successes.push(plan.title);
                     for (const item of rows) selected.delete(item.id);
                     settings.delete(origin);

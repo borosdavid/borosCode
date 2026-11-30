@@ -1424,6 +1424,35 @@ class PersistenceIT {
   }
 
   @Test
+  void addToAnExistingCalendarMoveKeepsItsDateAndOriginalCalendarLocation() throws Exception {
+    var first = moveItem(legacyPlace);
+    var extra = moveItem(legacyPlace);
+    var legacy = calendarDraft("MOVE", "2026-11-29", first.get("id").toString());
+    legacy.put("locationId", legacyPlace);
+    var event = createCalendar(legacy);
+    String id = event.get("id").asText();
+    String destination = createPlace();
+    var plan =
+        moveResponse(
+            post(
+                "/api/move-plans/" + id + "/items",
+                Map.of(
+                    "origin",
+                    legacyPlace,
+                    "destination",
+                    destination,
+                    "version",
+                    event.get("version").asLong(),
+                    "items",
+                    List.of(extra))));
+    assertEquals(id, plan.get("plan").get("id").asText());
+    assertEquals("2026-11-29", plan.get("plan").get("start").asText());
+    assertEquals(destination, plan.get("plan").get("destination").asText());
+    assertEquals(2, plan.get("items").size());
+    assertEquals(legacyPlace, get("/api/calendar/" + id).get("locationId").asText());
+  }
+
+  @Test
   void startedBulkMoveKeepsSevenFactsWhileReschedulingAndAddingToClosedPlan() throws Exception {
     String destination = createPlace();
     var group = new ArrayList<Map<String, Object>>();
