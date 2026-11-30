@@ -26,7 +26,7 @@ Hiteles forrás: a `main` ág. A napló az elfogadott irányokat és a még eld�
 | D-018 | Nagy fotófeltöltés Wi-Fi-n | Elfogadott követelmény, ellenőrizve a dev ágon | 2026-11-28 |
 | D-019 | Az aktuális naptár- és fotófeltöltési változat saját próbája a `dev` ágon | Elfogadott erre az átadásra | 2026-11-30 |
 | D-020 | Android Chrome-ban telepíthető közös Otthontár PWA | Elfogadott fejlesztési irány | 2026-11-30 |
-| D-021 | Első naptári használhatósági fejlesztés a leltárból indított többtárgyas költözés | Elfogadott prioritás, részletek egyeztetés alatt | 2026-11-30 |
+| D-021 | Első naptári használhatósági fejlesztés a leltárból indított többtárgyas költözés | Elfogadott működési irány, tervezett megvalósítás | 2026-11-30 |
 
 ## D-001 – Fejlesztési és tesztágak
 
@@ -274,4 +274,4 @@ Dávid jóváhagyta a meglévő PWA használatát Androidon. A korai online Chro
 
 ## D-021 – Több tárgyból összeállított költözés a leltárból
 
-Dávid a többtárgyas költözésnél teljes címeket kér helyszínként, engedi a hozzáadást már létrehozott költözéshez, és kéri a dátum nélküli piszkozatot. Másik tervvel ütköző tétel miatt a mentés ne akadjon el. A 7–12. kérdés az eltérő kiindulási címek, a piszkozat folytatása, a költöztetési lista, az átütemezés, a lezárt tervek és az ütköző tárgy részleteit tisztázza. A feladat specifikációs egyeztetés alatt áll. A Következő teendők nézet későbbi felvetésként szerepel. [Kérdések](https://github.com/borosdavid/borosCode-knowledge/blob/main/projects/otthontar/roadmap/KOLTOZESI-NAPTAR.md#több-tárgy-kijelölése-a-leltárból)
+Dávid megerősítette a többtárgyas leltári költözés szabályait. A külön kiindulási címek külön költözések, a dátum nélküli piszkozat a két nézetből érhető el, a végrehajtás külön indul, a hátralévő tárgyak a terven belül ütemezhetők át, és lezárt tervhez is hozzáadható tétel. Az eladási terv tárgyankénti figyelmeztetés, azonos költöztetési folyamattal. Elkészült a feladatprompt, a megvalósítás tervezett. A Következő teendők nézet későbbi felvetésként szerepel. [Feladatprompt](https://github.com/borosdavid/borosCode-knowledge/blob/main/projects/otthontar/prompts/LELTAR-TOMEGES-KOLTOZESTERVEZES.md)
