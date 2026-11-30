@@ -2,6 +2,10 @@
 
 **Frissítve:** 2026-11-30. Ez a `main` ágon karbantartott állapotfelvétel, nem élő szervermonitor és nem a `main` kódjának funkciólistája.
 
+## Otthontár naptár 500-as hiba – 2026-11-30
+
+Dávid 500-as hibát jelzett a naptárban. A korábbi lekérdezés hibáját izolált MySQL 9.7.4-en reprodukáltuk. A MySQL 9.6-tól az MD5 SQL-függvény külön komponenshez került. A javítás az eladások stabil azonosítóit a meglévő Java-kóddal számítja, az adatbázis-séma és a már kiosztott azonosítók változatlanok. A helyi Maven-futtatás 23 egységtesztet és 30 MySQL 9.7.4 integrációs tesztet teljesített. A GitHubon a MySQL 8.4.8 és 9.7.4 Java/MySQL integrációs lépései, valamint a Chromium- és Edge-próbák sikeresek. A javított verzió Ubuntu-telepítése és a felhasználói visszaellenőrzés hátravan. [Dev-javítás](https://github.com/borosdavid/borosCode/commit/0d8e9feb25e9d06113e383f552ea601975c05104) · [GitHub Actions](https://github.com/borosdavid/borosCode/actions/runs/46373156379) · [MySQL 9.6 kiadási jegyzetek](https://dev.mysql.com/doc/relnotes/mysql/9.7/en/news-9-6-0.html)
+
 ## Otthontár tárgyfotók letöltése – 2026-11-30
 
 A felhasználó kérésére elkészült a külön feladatprompt egy tárgy összes mentett eredeti képének letöltésére. A felhasználó pontosítása szerint a képek külön, változatlan eredeti fájlokként tölthetők le. A gomb ahol lehet, egy művelettel indítja az összes letöltést. Böngészőkorlát esetén képenkénti letöltés érhető el. A kiinduló egyedi képletöltést a [`dev` ágon](https://github.com/borosdavid/borosCode/commit/17099c03fdccc844f4f721bb61163f711fabfc6b) ellenőriztük. A funkció státusza Tervezett. A kódmódosítás és a mobilos eszközpróba a prompt végrehajtásakor következik. [Feladatprompt](https://github.com/borosdavid/borosCode-knowledge/blob/main/projects/otthontar/prompts/TARGY-FOTOK-LETOLTESE.md)
