@@ -28,6 +28,7 @@ Hiteles forrás: a `main` ág. A napló az elfogadott irányokat és a még eld�
 | D-020 | Android Chrome-ban telepíthető közös Otthontár PWA | Elfogadott fejlesztési irány | 2026-11-30 |
 | D-021 | Első naptári használhatósági fejlesztés a leltárból indított többtárgyas költözés | Elfogadott működési irány, tervezett megvalósítás | 2026-11-30 |
 | D-022 | Naptár és nagy fotófeltöltés felhasználói próbája a teszt ágon | Elfogadott erre a változatra | 2026-11-30 |
+| D-023 | Egységes Otthontár-promptazonosítók | Felhasználói kérés alapján rendezve | 2026-11-30 |
 
 ## D-001 – Fejlesztési és tesztágak
 
@@ -275,8 +276,12 @@ Dávid jóváhagyta a meglévő PWA használatát Androidon. A korai online Chro
 
 ## D-021 – Több tárgyból összeállított költözés a leltárból
 
-Dávid megerősítette a többtárgyas leltári költözés szabályait. A külön kiindulási címek külön költözések, a dátum nélküli piszkozat a két nézetből érhető el, a végrehajtás külön indul, a hátralévő tárgyak a terven belül ütemezhetők át, és lezárt tervhez is hozzáadható tétel. Az eladási terv tárgyankénti figyelmeztetés, azonos költöztetési folyamattal. Elkészült a feladatprompt, a megvalósítás tervezett. A Következő teendők nézet későbbi felvetésként szerepel. [Feladatprompt](https://github.com/borosdavid/borosCode-knowledge/blob/main/projects/otthontar/prompts/LELTAR-TOMEGES-KOLTOZESTERVEZES.md)
+Dávid megerősítette a többtárgyas leltári költözés szabályait. A külön kiindulási címek külön költözések, a dátum nélküli piszkozat a két nézetből érhető el, a végrehajtás külön indul, a hátralévő tárgyak a terven belül ütemezhetők át, és lezárt tervhez is hozzáadható tétel. Az eladási terv tárgyankénti figyelmeztetés, azonos költöztetési folyamattal. Elkészült a feladatprompt, a megvalósítás tervezett. A Következő teendők nézet későbbi felvetésként szerepel. [Feladatprompt](https://github.com/borosdavid/borosCode-knowledge/blob/main/projects/otthontar/prompts/01I-LELTAR-TOMEGES-KOLTOZESTERVEZES.md)
 
 ## D-022 – Naptár és nagy fotófeltöltés a teszt ágon
 
-Dávid a D-019-ben eredetileg dev-próbára kijelölt állapot tesztágra emelését kérte. A korábbi tesztági tartalom megőrzésével szabályos merge készült. A B lépés külön a dev ágra került. [Tesztági útmutató](https://github.com/borosdavid/borosCode/blob/37e45ee8ae94c7af6ab02dcdb02ecacebe1ed5aa/docs/tesztkiadasok/2026-11-30-naptar-fotofeltoltes.md) · [B fejlesztés](https://github.com/borosdavid/borosCode/commit/6a410491dc03ba867e0a57e6b7be2d8b7c6f5847)
+Dávid a D-019-ben eredetileg dev-próbára kijelölt állapot tesztágra emelését kérte. A korábbi tesztági tartalom megőrzésével szabályos merge készült. A 01H lépés külön a dev ágra került. [Tesztági útmutató](https://github.com/borosdavid/borosCode/blob/37e45ee8ae94c7af6ab02dcdb02ecacebe1ed5aa/docs/tesztkiadasok/2026-11-30-naptar-fotofeltoltes.md) · [01H fejlesztés](https://github.com/borosdavid/borosCode/commit/6a410491dc03ba867e0a57e6b7be2d8b7c6f5847)
+
+## D-023 – Egységes Otthontár-promptazonosítók
+
+Dávid kérte az eredeti promptszámozás egységesítését a következő fejlesztés előtt. A 01H és 01I az online költözési fejlesztés, a 02 és 03 az offline leltár és szinkron. Az egységes azonosítók a meglévő promptfolytonosságot segítik. A korábbi kettős jelölés az index megfeleltetési táblájából követhető. [Központi döntés](https://github.com/borosdavid/borosCode-knowledge/blob/main/knowledge/DONTESI_NAPLO.md#2026-11-30--egységes-otthontár-promptazonosítók) · [Promptindex](https://github.com/borosdavid/borosCode-knowledge/blob/main/projects/otthontar/prompts/README.md#korábbi-jelölések)
