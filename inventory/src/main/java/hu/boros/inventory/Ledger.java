@@ -3,6 +3,7 @@ package hu.boros.inventory;
 import static org.springframework.http.HttpStatus.*;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import hu.boros.inventory.move.MoveRecorder.CompletedMove;
 import jakarta.persistence.EntityManager;
 import java.math.BigDecimal;
 import java.net.URI;
@@ -44,6 +45,7 @@ public class Ledger {
   final Photos photos;
   private final CalendarFacts facts;
   private final CalendarLocationChanges locationChanges;
+  private final ItemMoves moves;
 
   Ledger(
       EntityManager entities,
@@ -54,7 +56,8 @@ public class Ledger {
       FileCleanupRepository cleanup,
       Photos photos,
       CalendarFacts facts,
-      CalendarLocationChanges locationChanges) {
+      CalendarLocationChanges locationChanges,
+      ItemMoves moves) {
     this.entities = entities;
     this.locations = locations;
     this.items = items;
@@ -64,6 +67,7 @@ public class Ledger {
     this.photos = photos;
     this.facts = facts;
     this.locationChanges = locationChanges;
+    this.moves = moves;
   }
 
   static void require(boolean ok, String message) {
@@ -251,10 +255,10 @@ public class Ledger {
     if (cover == null || cover.isBlank()) cover = ids.isEmpty() ? null : ids.getFirst();
     require(cover == null || ids.contains(cover), "A borítókép nem ehhez a tárgyhoz tartozik.");
     if (d.status().equals("SOLD") && d.soldDate() != null) facts.recordSale(id, newSale);
-    if (executeMove) {
-      changed(items.completeMove(id, d.version() + 1));
-      facts.recordMove(id, d.location().toString(), d.destination().toString());
-    }
+    if (executeMove)
+      moves.complete(
+          new CompletedMove(id, d.location().toString(), d.destination().toString()),
+          d.version() + 1);
     items.updateCover(id, cover);
   }
 
@@ -269,8 +273,7 @@ public class Ledger {
     String key = id.toString();
     if (action.equals("move")) {
       var current = lockItem(key, version);
-      changed(items.completeMove(key, version));
-      facts.recordMove(key, current.locationId, current.destinationId);
+      moves.complete(new CompletedMove(key, current.locationId, current.destinationId), version);
       return;
     }
     if (action.equals("purge")) {

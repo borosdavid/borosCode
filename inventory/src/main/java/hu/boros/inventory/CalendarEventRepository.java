@@ -57,6 +57,11 @@ interface CalendarEventRepository extends JpaRepository<CalendarEvent, String> {
       String excludedId,
       Collection<String> itemIds);
 
+  default String onlyOpenPlanForItem(CalendarEvent.Type type, String itemId) {
+    var matches = openPlansForItems(type, CalendarEvent.Status.PLANNED, "", List.of(itemId));
+    return matches.size() == 1 ? matches.getFirst().id : null;
+  }
+
   @Query(
       """
       select e from CalendarEvent e join e.items link

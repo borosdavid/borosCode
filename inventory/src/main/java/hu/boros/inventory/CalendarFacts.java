@@ -1,6 +1,5 @@
 package hu.boros.inventory;
 
-import static hu.boros.inventory.CalendarEvent.Status.PLANNED;
 import static hu.boros.inventory.CalendarEvent.Type.*;
 import static org.springframework.http.HttpStatus.*;
 
@@ -53,7 +52,7 @@ class CalendarFacts {
   }
 
   LocalDate today() {
-    return LocalDate.now(clock.withZone(ZoneId.of("Europe/Budapest")));
+    return CalendarTime.today(clock);
   }
 
   static UUID saleId(String itemId) {
@@ -64,22 +63,8 @@ class CalendarFacts {
   void recordSale(String itemId, boolean newlySold) {
     var previous = entities.find(CalendarFact.class, saleId(itemId).toString());
     if (!newlySold && previous != null && previous.eventId != null) return;
-    var plan = onlyPlan(SALE, itemId);
+    var plan = events.onlyOpenPlanForItem(SALE, itemId);
     if (plan != null) attachSale(itemId, previous, plan);
-  }
-
-  void recordMove(String itemId, String origin, String destination) {
-    var fact = new CalendarFact(UUID.randomUUID().toString(), MOVE, itemId);
-    fact.movedOn = today();
-    fact.originLocationId = origin;
-    fact.destinationLocationId = destination;
-    fact.eventId = onlyPlan(MOVE, itemId);
-    entities.persist(fact);
-  }
-
-  private String onlyPlan(CalendarEvent.Type type, String itemId) {
-    var matches = events.openPlansForItems(type, PLANNED, "", List.of(itemId));
-    return matches.size() == 1 ? matches.getFirst().id : null;
   }
 
   private void attachSale(String itemId, CalendarFact existing, String plan) {
@@ -206,6 +191,10 @@ class CalendarFacts {
 
 @org.springframework.context.annotation.Configuration(proxyBeanMethods = false)
 class CalendarTime {
+  static LocalDate today(Clock clock) {
+    return LocalDate.now(clock.withZone(ZoneId.of("Europe/Budapest")));
+  }
+
   @Bean
   Clock calendarClock() {
     return Clock.systemUTC();
