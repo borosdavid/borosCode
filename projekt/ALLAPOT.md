@@ -2,6 +2,14 @@
 
 **Frissítve:** 2026-11-30. Ez a `main` ágon karbantartott állapotfelvétel, nem élő szervermonitor és nem a `main` kódjának funkciólistája.
 
+## Otthontár tesztági átadás – naptár és nagy fotófeltöltés – 2026-11-30
+
+A felhasználó kérésére a korábbi dev `0d8e9fe` állapotot a `teszt` ágra emeltük. Az összevonás megőrizte a tesztág saját README- és Ubuntu-indító módosítását. A [tesztcommit](https://github.com/borosdavid/borosCode/commit/37e45ee8ae94c7af6ab02dcdb02ecacebe1ed5aa) mind a 6 [GitHub-ellenőrzése](https://github.com/borosdavid/borosCode/actions/runs/46431723598) sikeres. A kézi próba külön tesztadatokon esedékes. Az alkalmazás éles Ubuntu-frissítése nem része az ágátemelésnek. Az annotált címke létrehozását a közvetlen Git-írási hozzáférés hiánya akadályozta. [Tesztági útmutató](https://github.com/borosdavid/borosCode/blob/37e45ee8ae94c7af6ab02dcdb02ecacebe1ed5aa/docs/tesztkiadasok/2026-11-30-naptar-fotofeltoltes.md)
+
+## Otthontár B – közös költöztetési művelet – 2026-11-30
+
+A két meglévő költöztetés a közös `ItemMoves` műveletet hívja. A már verziófeltételes helyváltoztatás után a naptár egy szűk adatszerződésen kapja meg a tényt, és ugyanabban a tranzakcióban rögzíti. Az eltérő verzió vagy párhuzamos kérés nem hoz létre még egy tényt. Megmaradt a meglévő HTTP-szerződés, helyváltoztatási jóváhagyás, eladási működés és Flyway-séma. Kód a [dev `6a41049`](https://github.com/borosdavid/borosCode/commit/6a410491dc03ba867e0a57e6b7be2d8b7c6f5847) commiton. [Teszt a refaktor előtt](https://github.com/borosdavid/borosCode/actions/runs/46432252901) · [Teszt a refaktor után](https://github.com/borosdavid/borosCode/actions/runs/46432512280). Mindkét futás mind a 7 ellenőrzése sikeres, MySQL 8.4.8, 9.7.4 és 26.10.0.1 alatt, Chromiumban és Edge-ben is. A C felületi fejlesztés és a MySQL Compose-/Ubuntu-váltása külön fázis.
+
 ## BorosCode teljes projekt verzióleltár és frissítés – 2026-11-30
 
 Az Otthontár, a website és az üzemeltetés kiinduló verziói és frissítési jelöltjei rögzítve. Az A és B mellett indulhat az eszközök és a CI ellenőrzése. B után a Spring Boot, MySQL, Connector/J és Flyway célkombinációja készül a következő sémához. A website külön preview-n, az Ubuntu és hozzáférési eszközök külön ütemben frissíthetők. A tervben rögzített célok telepítése tervezett, a gépek aktuális verzióiról külön leltár kell. [Verziófrissítési menetrend](https://github.com/borosdavid/borosCode-knowledge/blob/main/projects/VERZIOFRISSITES.md)
@@ -92,10 +100,10 @@ A napi mentés egy archívumfájlt készít futásonként, a fotók és DB konzi
 
 ## Következő teendő és akadályok
 
-1. A [közös költöztetési művelet](https://github.com/borosdavid/borosCode-knowledge/blob/main/projects/otthontar/prompts/ARCH-B-KOZOS-KOLTOZTETESI-MUVELET.md) az első kódfeladat. A [telepítés és visszaállítás ellenőrzése](https://github.com/borosdavid/borosCode-knowledge/blob/main/projects/otthontar/prompts/ARCH-A-TELEPITES-HELYREALLITAS.md) ezzel párhuzamosan előkészíthető. A 01D időzített futása és fotó-visszaállítása, a tényleges Ubuntu-build és a hitelesített Cloudflare-es próba hátravan.
-2. A naptár javított dev-verzióját védett címen ellenőrizni kell a böngészőből. A [többtárgyas költözés](https://github.com/borosdavid/borosCode-knowledge/blob/main/projects/otthontar/prompts/LELTAR-TOMEGES-KOLTOZESTERVEZES.md) a közös műveletre épül. A felhasználói próba a `dev` verzión történik.
-3. A [MySQL 26.10.0.1 átállás](https://github.com/borosdavid/borosCode-knowledge/blob/main/projects/otthontar/prompts/MYSQL-FRISSITES-26-10.md) CI-próbája az A és B mellett indítható. Az izolált migráció és a dev alapértelmezés váltása B után, a C sémájának véglegesítése előtt esedékes. Az Ubuntu későbbi, külön átállási lépés.
-4. Az ellenőrzött online naptár és költözés után következik a teljes offline olvasás (02), az offline írás és szinkron (03), majd a valós iPhone-os és Androidos átadás (04).
+1. A [tesztági naptár és nagy fotófeltöltés](https://github.com/borosdavid/borosCode/blob/37e45ee8ae94c7af6ab02dcdb02ecacebe1ed5aa/docs/tesztkiadasok/2026-11-30-naptar-fotofeltoltes.md) kézi kipróbálása külön adatokkal, védett elérés esetén valódi telefonról is.
+2. A [telepítés és visszaállítás ellenőrzése](https://github.com/borosdavid/borosCode-knowledge/blob/main/projects/otthontar/prompts/ARCH-A-TELEPITES-HELYREALLITAS.md). A 01D időzített futása, a fotó-visszaállítás, a tényleges Ubuntu-build és a hitelesített Cloudflare-es próba hátravan.
+3. A [MySQL 26.10.0.1](https://github.com/borosdavid/borosCode-knowledge/blob/main/projects/otthontar/prompts/MYSQL-FRISSITES-26-10.md) CI-próbája sikeres. Az izolált migráció és a dev alapértelmezés váltása a C sémájának véglegesítése előtt esedékes. Az Ubuntu későbbi, külön átállási lépés.
+4. A B közös művelet elkészült. Erre épül a [többtárgyas költözés](https://github.com/borosdavid/borosCode-knowledge/blob/main/projects/otthontar/prompts/LELTAR-TOMEGES-KOLTOZESTERVEZES.md), majd az ellenőrzött online munka után a 02–04 offline és eszközös fázisok.
 
 A 00A Docker-próbája és a 01B Windows/privát GitHub-vezérlés élő átvétele külön nyitott ellenőrzés.
 
