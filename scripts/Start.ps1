@@ -64,6 +64,16 @@ if(!(Healthy $inventoryUrl)){
     }
     $mode | Set-Content $modeFile
     if($mode -eq 'docker'){
+        if (!$env:OTTHONTAR_MYSQL_VERSION -and !$env:OTTHONTAR_DB_VOLUME -and !$env:OTTHONTAR_PHOTO_VOLUME) {
+            $legacyDb=$env:COMPOSE_PROJECT_NAME+'_db'
+            $volumes=docker volume ls --format '{{.Name}}'
+            if ($LASTEXITCODE) { throw 'A Docker-kötetek nem ellenőrizhetők.' }
+            if ($volumes -contains $legacyDb) {
+                $env:OTTHONTAR_MYSQL_VERSION='9.7.4'
+                $env:OTTHONTAR_DB_VOLUME=$legacyDb
+                $env:OTTHONTAR_PHOTO_VOLUME=$env:COMPOSE_PROJECT_NAME+'_photos'
+            }
+        }
         docker compose up -d --build
         if($LASTEXITCODE){throw 'A Docker indítása sikertelen. Indítsd el a Docker Desktopot, majd próbáld újra.'}
     }else{

@@ -16,7 +16,7 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 class Calendars {
   private static final int MAX_SEARCH_DAYS = 366;
-  private static final int MAX_ITEMS = 100;
+  static final int MAX_ITEMS = 100;
 
   record ItemLink(UUID itemId, UUID originLocationId) {}
 
@@ -63,7 +63,8 @@ class Calendars {
       List<ItemLink> items,
       List<Warning> warnings,
       Source source,
-      List<CalendarFacts.Fact> facts) {}
+      List<CalendarFacts.Fact> facts,
+      boolean movePlan) {}
 
   private final CalendarEventRepository events;
   private final ItemRepository inventory;
@@ -170,6 +171,8 @@ class Calendars {
     entities.refresh(event);
     if (event.version != draft.version())
       throw new ResponseStatusException(CONFLICT, "A naptáresemény időközben megváltozott.");
+    if (event.moveOriginId != null)
+      throw new ResponseStatusException(CONFLICT, "A költözést a költözési tervnél szerkeszd.");
     apply(event, draft, links);
     facts.removeInvalidLinks(event);
     events.flush();
@@ -249,6 +252,7 @@ class Calendars {
   private View detail(CalendarEvent event) {
     var warnings = List.<Warning>of();
     if (event.status == PLANNED
+        && event.plannedStart != null
         && (event.type == SALE || event.type == MOVE)
         && !event.items.isEmpty()) {
       var conflicts =
@@ -288,7 +292,8 @@ class Calendars {
         List.of(new ItemLink(fact.itemId(), fact.originLocationId())),
         List.of(),
         Source.INVENTORY,
-        List.of(fact));
+        List.of(fact),
+        false);
   }
 
   private static View view(
@@ -314,14 +319,15 @@ class Calendars {
         event.plannedEnd,
         event.actualStart,
         event.actualEnd,
-        event.status == PLANNED && event.plannedEnd.isBefore(today),
+        event.status == PLANNED && event.plannedEnd != null && event.plannedEnd.isBefore(today),
         links,
         warnings,
         Source.CALENDAR,
-        facts);
+        facts,
+        event.moveOriginId != null);
   }
 
-  private static LocalDate endOfRange(LocalDate start, LocalDate end) {
+  static LocalDate endOfRange(LocalDate start, LocalDate end) {
     if (start == null) {
       require(end == null, "Zárónaphoz add meg a kezdőnapot is.");
       return null;

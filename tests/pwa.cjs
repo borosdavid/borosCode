@@ -6,6 +6,7 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const {calendarFixture, checkCalendar} = require('./calendar.cjs');
 const calendar = calendarFixture();
+const {checkMovePlans} = require('./move-plans.cjs');
 const root = path.resolve(__dirname,'../inventory/src/main/resources');
 const types = {'.js':'text/javascript','.css':'text/css','.html':'text/html','.webmanifest':'application/manifest+json','.png':'image/png'};
 let expiredSession = false, fixtureUser = 'account-1';
@@ -33,7 +34,7 @@ function changeFixtureItem(item, operation) {
 async function fixturePage(filename, prefix) {
     const read = name => fs.readFile(path.join(root, 'templates', name + '.html'), 'utf8');
     let html = await read(filename);
-    if (filename === 'inventory/index' || filename === 'calendar/index') {
+    if (filename === 'inventory/index' || filename.startsWith('calendar/')) {
         const header = (await read('layout')).match(/<header[\s\S]+?<\/header>/)[0];
         html = html.replace(/<header th:replace="[^"]*"><\/header>/, header)
             .replace(/th:attr="data-app-root=@\{\/\}(?:,data-upload-limit-mib=[^"]+)?"/, `data-app-root="${prefix}/" data-upload-limit-mib="200"`);
@@ -142,7 +143,7 @@ const server = http.createServer(async (req,res) => {
             res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify(data));return;
         }
         if(/^\/leltar(?:\/[^/]+)?$/.test(route)||route==='/offline.html'||route==='/login') {
-            const template = {'/offline.html':'offline', '/login':'login', '/leltar/naptar':'calendar/index'}[route] ?? 'inventory/index';
+            const template = {'/offline.html':'offline', '/login':'login', '/leltar/naptar':'calendar/index', '/leltar/koltozesi-tervek':'calendar/move-plans'}[route] ?? 'inventory/index';
             const html = await fixturePage(template, prefix);
             res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});res.end(html);return;
         }
@@ -316,6 +317,7 @@ async function browserChecks(browser, base, prefix) {
     nextWorker = false; failAsset = false; dropSaveResponse = false; serverUnavailable = false; itemsUnavailable = false;
     fixtureItems = structuredClone(sampleItems);
     await checkCalendar(browser, origin, calendar, value => { expiredSession = value; });
+    await checkMovePlans(browser, origin);
     await checkInstallHelp(browser, origin);
     await checkLocationApproval(browser, origin);
     await checkLargeUpload(browser, origin);

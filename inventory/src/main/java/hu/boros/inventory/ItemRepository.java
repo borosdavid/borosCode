@@ -89,6 +89,18 @@ public interface ItemRepository extends JpaRepository<ItemEntity, String> {
   @Modifying
   @Query(
       """
+      update ItemEntity item set item.locationId = :destination,
+        item.actionId = case when item.destinationId = :destination then null else item.actionId end,
+        item.destinationId = case when item.destinationId = :destination then null else item.destinationId end,
+        item.version = item.version + 1
+      where item.id = :id and item.version = :version and item.trashed = false
+        and item.locationId = :origin
+      """)
+  int completePlannedMove(String id, long version, String origin, String destination);
+
+  @Modifying
+  @Query(
+      """
       update ItemEntity item set item.trashed = :trash, item.version = item.version + 1
       where item.id = :id and item.version = :version and item.trashed <> :trash
       """)

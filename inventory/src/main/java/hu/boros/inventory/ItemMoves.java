@@ -18,7 +18,11 @@ class ItemMoves {
 
   @Transactional(propagation = Propagation.MANDATORY)
   public void complete(CompletedMove move, long version) {
-    Ledger.changed(items.completeMove(move.itemId(), version));
+    int changed =
+        move.planId() == null
+            ? items.completeMove(move.itemId(), version)
+            : items.completePlannedMove(move.itemId(), version, move.origin(), move.destination());
+    Ledger.changed(changed);
     recorder.record(move);
   }
 }

@@ -41,6 +41,11 @@ class Pages {
     return "calendar/index";
   }
 
+  @GetMapping("/leltar/koltozesi-tervek")
+  String movePlans() {
+    return "calendar/move-plans";
+  }
+
   @GetMapping({"/leltar", "/leltar/{page}"})
   String inventory(Model model) {
     model.addAttribute("uploadLimitMiB", uploadLimitMiB);

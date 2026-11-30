@@ -1,10 +1,12 @@
 package hu.boros.inventory;
 
+import static hu.boros.inventory.CalendarEvent.Status.PLANNED;
 import static hu.boros.inventory.CalendarEvent.Type.MOVE;
 
 import hu.boros.inventory.move.MoveRecorder;
 import jakarta.persistence.EntityManager;
 import java.time.Clock;
+import java.util.List;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 
@@ -26,7 +28,20 @@ class CalendarMoveRecorder implements MoveRecorder {
     fact.movedOn = CalendarTime.today(clock);
     fact.originLocationId = move.origin();
     fact.destinationLocationId = move.destination();
-    fact.eventId = events.onlyOpenPlanForItem(MOVE, move.itemId());
+    fact.eventId = move.planId() == null ? onlyMatchingPlan(move) : move.planId();
     entities.persist(fact);
+  }
+
+  private String onlyMatchingPlan(CompletedMove move) {
+    var matches =
+        events.openPlansForItems(MOVE, PLANNED, "", List.of(move.itemId())).stream()
+            .filter(
+                plan ->
+                    plan.moveOriginId == null
+                        || (plan.moveStarted
+                            && plan.moveOriginId.equals(move.origin())
+                            && move.destination().equals(plan.moveDestinationId)))
+            .toList();
+    return matches.size() == 1 ? matches.getFirst().id : null;
   }
 }

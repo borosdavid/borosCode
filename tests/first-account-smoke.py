@@ -232,6 +232,11 @@ def main():
                     check(asset is not None, f"Missing content-versioned calendar {extension} path.")
                     check(marker in request(client, origin, asset.group(1)),
                           f"The calendar {extension} resource could not be read.")
+                move_page = request(client, origin, "/leltar/koltozesi-tervek").decode()
+                move_asset = re.search(r'"' + re.escape(context_path) +
+                                       r'(/leltar/assets/move-plans-[0-9a-f]{32}\.js)"', move_page)
+                check(move_asset and b"saveGroups" in request(client, origin, move_asset.group(1)),
+                      "The versioned move planner could not be reached.")
                 print("OK: calendar page and content-versioned assets under the application path")
                 check(f'href="{context_path}/leltar"' in request(client, origin, "/offline.html").decode(),
                       "The offline page left the app path.")

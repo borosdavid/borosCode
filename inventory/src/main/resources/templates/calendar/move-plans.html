@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="hu" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#183d33">
+    <title>Költözési tervek · Otthontár</title>
+    <link rel="manifest" th:href="@{/manifest.webmanifest}">
+    <link rel="stylesheet" th:href="@{/inventory.css}">
+    <script defer th:src="@{/auth.js}"></script>
+    <script defer th:src="@{/pwa.js}"></script>
+    <script defer th:src="@{/leltar/assets/move-plans.js}"></script>
+</head>
+<body class="workspace" th:attr="data-app-root=@{/}">
+<a class="skip-link" href="#content">Ugrás a tartalomra</a>
+<header th:replace="~{layout :: header}"></header>
+<main class="workspace-main" id="content">
+    <p id="connection-status" class="notice" role="status" hidden></p>
+    <p id="pwa-update" class="notice" role="status" hidden></p>
+    <div class="heading inventory-heading">
+        <h1>Költözési tervek</h1>
+        <a class="button" th:href="@{/leltar}">Tárgyak kijelölése</a>
+    </div>
+    <p id="move-error" class="notice" role="alert" hidden></p>
+    <p id="move-status" class="notice" role="status">Költözési tervek betöltése…</p>
+    <button id="move-refresh" type="button">Adatok frissítése</button>
+    <section id="move-selection" class="panel" aria-labelledby="move-selection-title" hidden>
+        <h2 id="move-selection-title">Kijelölt tárgyak</h2>
+        <div id="move-groups"></div>
+        <button id="move-save-groups" type="button" class="primary" hidden>Minden csoport mentése</button>
+    </section>
+    <section id="move-detail" class="panel" aria-labelledby="move-detail-title" hidden>
+        <h2 id="move-detail-title"></h2>
+        <div id="move-plan"></div>
+    </section>
+    <section id="move-list" class="panel" aria-labelledby="move-list-title" hidden>
+        <h2 id="move-list-title">Mentett költözések</h2>
+        <div id="move-list-content"></div>
+    </section>
+</main>
+</body>
+</html>

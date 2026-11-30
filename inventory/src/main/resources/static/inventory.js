@@ -112,7 +112,7 @@ function searchable(value) {
     return String(value ?? '').toLocaleLowerCase('hu').normalize('NFD').replace(/\p{M}/gu, '');
 }
 
-function cardMarkup(item, sourceQuery) {
+function cardMarkup(item, sourceQuery, selected) {
     const place = moving ? `${item.place} → ${places.find(p => p.id === item.destination_id)?.name ?? ''}` : item.place;
     const state = moving ? actions.find(a => a.id === item.action_id)?.name : actionLabel(item);
     const thumb = item.cover
@@ -129,6 +129,8 @@ function cardMarkup(item, sourceQuery) {
         <div class="card-details"><h2>${esc(item.name)}</h2><p>${esc(place)}</p><span class="tag">${esc(state)}</span></div>
         <div class="actions card-actions">
             ${sale && item.status !== 'SOLD' ? '<button class="primary" data-action="sold">Eladva</button>' : ''}
+            ${selected ? `<label class="checkbox"><input type="checkbox" data-move-selection
+                aria-label="${esc(item.name)} kijelölése költözéshez" ${selected.has(item.id) ? 'checked' : ''}> Kijelölés</label>` : ''}
             ${cardActions}
         </div>
     </article>`;
@@ -141,6 +143,14 @@ async function list(filters={}) {
     const create = !trash && !moving ? `<a class="button" href="${places.length ? appUrl('leltar/uj') + sourceQuery : appUrl('leltar/beallitasok')}">
         <span aria-hidden="true">＋</span>${places.length ? 'Új tárgy' : 'Első helyszín felvétele'}</a>` : '';
     const overview = page === 'targyak';
+    const selectionKey = appUrl('move-plan-selection');
+    const selected = new Set();
+    if (overview) {
+        try {
+            const saved = JSON.parse(sessionStorage.getItem(selectionKey) || '[]');
+            for (const row of rows) if (saved.includes(row.id)) selected.add(row.id);
+        } catch { /* The current page can still hold a selection. */ }
+    }
     const summary = overview ? `<dl class="inventory-summary" aria-label="Leltár áttekintése">
         <div><dt>Tárgy a leltárban</dt><dd>${rows.length}</dd></div>
         <div><dt>Helyszín</dt><dd>${places.length}</dd></div>
@@ -152,6 +162,8 @@ async function list(filters={}) {
     </div>` : '';
     content.innerHTML=`<div class="heading${overview ? ' inventory-heading' : ''}"><h1>${title}</h1>${create}</div>
         ${summary}
+        ${overview ? `<div class="actions"><a class="button" id="plan-selection" href="${appUrl('leltar/koltozesi-tervek')}">Költözés tervezése</a></div>` : ''}
+        ${moving ? `<a class="button" href="${appUrl('leltar/koltozesi-tervek')}">Költözési tervek és végrehajtás</a>` : ''}
         <div class="bar" role="group" aria-label="Keresés és szűrés">
             <label>Keresés<input id="itemSearch" type="search" placeholder="Tárgy neve vagy helyszíne" autocomplete="off"></label>
             <label>Helyszín<select id="locationFilter"><option value="">Minden helyszín</option>${options()}</select></label>
@@ -181,6 +193,14 @@ async function list(filters={}) {
             try { sessionStorage.setItem(key, button.dataset.view); } catch { /* Keep the current view. */ }
         });
     }
+    const selectionLink = content.querySelector('#plan-selection');
+    function showSelection() {
+        if (!selectionLink) return;
+        selectionLink.textContent = selected.size ? `Költözés tervezése (${selected.size} tárgy)` : 'Költözés tervezése';
+        // The link also works on devices where sessionStorage is unavailable.
+        selectionLink.href = appUrl('leltar/koltozesi-tervek' + (selected.size ? '#items=' + [...selected].join(',') : ''));
+    }
+    showSelection();
     filter.value = filters.place ?? '';
     search.value = filters.query ?? '';
     if (saleFilter) saleFilter.checked = filters.onlySale ?? false;
@@ -194,7 +214,7 @@ async function list(filters={}) {
             (!query || [row.name, row.place].some(value => searchable(value).includes(query)))
         );
         results.textContent = `${visible.length} tárgy`;
-        cards.innerHTML = visible.map(row => cardMarkup(row, sourceQuery)).join('');
+        cards.innerHTML = visible.map(row => cardMarkup(row, sourceQuery, overview ? selected : null)).join('');
         if (!visible.length) {
             let empty = 'Nincs megjeleníthető tárgy.';
             if (query || filter.value || saleFilter?.checked) empty = 'A keresés és a szűrők alapján nincs találat.';
@@ -203,6 +223,13 @@ async function list(filters={}) {
             cards.innerHTML = `<p class="empty">${empty}</p>`;
         }
         [...cards.querySelectorAll('article')].forEach((card,i)=>{
+            const selection = card.querySelector('[data-move-selection]');
+            if (selection) selection.onchange = () => {
+                if (selection.checked) selected.add(visible[i].id);
+                else selected.delete(visible[i].id);
+                try { sessionStorage.setItem(selectionKey, JSON.stringify([...selected])); } catch { /* Use the link. */ }
+                showSelection();
+            };
             for(const b of card.querySelectorAll('button')) b.onclick=async()=>{
                 const action=b.dataset.action,r=visible[i];
                 if(action==='sold'){showSaleDialog(r,currentFilters());return;}

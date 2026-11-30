@@ -99,6 +99,8 @@ class CalendarFacts {
             && plan.type == before.factType
             && plan.items.containsKey(before.itemId),
         "Az esemény típusának és a kapcsolt tárgynak egyeznie kell.");
+    Ledger.require(
+        compatibleMove(plan, before), "A költözés helyszínei vagy állapota nem egyezik.");
     var stored = entities.find(CalendarFact.class, factId.toString());
     if (before.factType == SALE) attachSale(before.itemId, stored, plan.id);
     else stored.eventId = plan.id;
@@ -112,8 +114,18 @@ class CalendarFacts {
     var actual = findActual(factId);
     if (actual.withdrawn != 0 || actual.eventId != null) return List.of();
     return events.linkable(actual.factType, CalendarEvent.Status.CANCELLED, actual.itemId).stream()
+        .filter(plan -> compatibleMove(plan, actual))
         .map(Calendars::reference)
         .toList();
+  }
+
+  private static boolean compatibleMove(CalendarEvent plan, CalendarActual actual) {
+    return plan.moveOriginId == null
+        || (plan.moveStarted
+            && (plan.status != CalendarEvent.Status.DONE
+                || plan.items.get(actual.itemId).addedAfterClose())
+            && Objects.equals(plan.moveOriginId, actual.originLocationId)
+            && Objects.equals(plan.moveDestinationId, actual.destinationLocationId));
   }
 
   @Transactional(readOnly = true)

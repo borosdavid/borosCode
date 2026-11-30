@@ -1392,6 +1392,176 @@ class PersistenceIT {
     assertEquals(historical, get("/api/calendar/" + historical.get("id").asText()));
   }
 
+  @Test
+  void bulkMoveDraftsSeparateOriginsAndReplaySafely() throws Exception {
+    String destination = createPlace();
+    String secondOrigin = createPlace();
+    var first = moveItem(legacyPlace);
+    var second = moveItem(legacyPlace);
+    var third = moveItem(secondOrigin);
+    createCalendar(calendarDraft("SALE", "2026-11-29", first.get("id").toString()));
+    var firstInput = movePlanInput(legacyPlace, destination, List.of(first, second));
+    var mixed = new LinkedHashMap<>(firstInput);
+    mixed.put("items", List.of(first, third));
+    assertStatus(409, post("/api/move-plans", mixed));
+    var draft = moveResponse(post("/api/move-plans", firstInput));
+    var replay = moveResponse(post("/api/move-plans", firstInput));
+    assertEquals(draft, replay);
+    String id = draft.get("plan").get("id").asText();
+    var other =
+        moveResponse(
+            post("/api/move-plans", movePlanInput(secondOrigin, destination, List.of(third))));
+    assertNotEquals(id, other.get("plan").get("id").asText());
+    assertTrue(draft.get("plan").get("start").isNull());
+    assertFalse(draft.get("plan").get("started").asBoolean());
+    assertEquals(2, draft.get("items").size());
+    assertTrue(draft.get("items").valueStream().anyMatch(item -> item.get("salePlan").asBoolean()));
+    assertTrue(get("/api/calendar/" + id).get("movePlan").asBoolean());
+    assertFalse(
+        containsId(calendarPeriod("2026-11-29", "2026-11-30", first.get("id").toString()), id));
+    assertEquals(draft, get("/api/move-plans/" + id));
+    assertStatus(422, post("/api/move-plans/" + id + "/start", Map.of("version", 0)));
+  }
+
+  @Test
+  void startedBulkMoveKeepsSevenFactsWhileReschedulingAndAddingToClosedPlan() throws Exception {
+    String destination = createPlace();
+    var group = new ArrayList<Map<String, Object>>();
+    for (int i = 0; i < 12; i++) group.add(moveItem(legacyPlace));
+    var sale =
+        createCalendar(calendarDraft("SALE", "2026-11-29", group.getFirst().get("id").toString()));
+    var state =
+        moveResponse(post("/api/move-plans", movePlanInput(legacyPlace, destination, group)));
+    String id = state.get("plan").get("id").asText();
+    String route = "/api/move-plans/" + id;
+    assertStatus(
+        409,
+        post(
+            route + "/items/" + group.getFirst().get("id") + "/execute",
+            Map.of("version", 0, "itemVersion", 1)));
+    state =
+        moveResponse(
+            request("PUT", route + "/schedule", Map.of("version", 0, "start", "2026-11-29")));
+    long version = state.get("plan").get("version").asLong();
+    var start = Map.of("version", version);
+    try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
+      var first = pool.submit(() -> moveResponse(post(route + "/start", start)));
+      var second = pool.submit(() -> moveResponse(post(route + "/start", start)));
+      state = first.get(15, TimeUnit.SECONDS);
+      assertEquals(state, second.get(15, TimeUnit.SECONDS));
+    }
+    version = state.get("plan").get("version").asLong();
+    var completed = new LinkedHashMap<String, JsonNode>();
+    for (var pick : group.subList(0, 7)) {
+      String itemId = pick.get("id").toString();
+      String execute = route + "/items/" + itemId + "/execute";
+      var input = Map.of("version", version, "itemVersion", 1);
+      state = moveResponse(post(execute, input));
+      assertEquals(state, moveResponse(post(execute, input)));
+      assertEquals(destination, get("/api/items/" + itemId).get("location_id").asText());
+      completed.put(
+          itemId,
+          state
+              .get("items")
+              .valueStream()
+              .filter(item -> itemId.equals(item.get("id").asText()))
+              .findFirst()
+              .orElseThrow()
+              .get("fact"));
+    }
+    assertStatus(409, post(route + "/finish", Map.of("version", version)));
+    state =
+        moveResponse(
+            request(
+                "PUT",
+                route + "/schedule",
+                Map.of("version", version, "start", "2026-12-03", "end", "2026-12-04")));
+    assertEquals(id, state.get("plan").get("id").asText());
+    assertEquals("2026-12-04", state.get("plan").get("end").asText());
+    for (var item : state.get("items")) {
+      String itemId = item.get("id").asText();
+      if (completed.containsKey(itemId)) assertEquals(completed.get(itemId), item.get("fact"));
+      else assertEquals(legacyPlace, item.get("location").asText());
+    }
+    var extra = moveItem(legacyPlace);
+    version = state.get("plan").get("version").asLong();
+    var append = Map.of("version", version, "origin", legacyPlace, "items", List.of(extra));
+    state = moveResponse(post(route + "/items", append));
+    assertEquals(state, moveResponse(post(route + "/items", append)));
+    assertEquals(13, state.get("items").size());
+    version = state.get("plan").get("version").asLong();
+    for (var item : state.get("items")) {
+      if (item.get("fact").isNull())
+        assertStatus(
+            200,
+            post(
+                route + "/items/" + item.get("id").asText() + "/execute",
+                Map.of("version", version, "itemVersion", item.get("version").asLong())));
+    }
+    state = moveResponse(post(route + "/finish", Map.of("version", version)));
+    assertEquals("DONE", state.get("plan").get("status").asText());
+    var late = moveItem(legacyPlace);
+    var addLate =
+        Map.of(
+            "version",
+            state.get("plan").get("version").asLong(),
+            "origin",
+            legacyPlace,
+            "items",
+            List.of(late));
+    state = moveResponse(post(route + "/items", addLate));
+    assertEquals(state, moveResponse(post(route + "/items", addLate)));
+    assertEquals("DONE", state.get("plan").get("status").asText());
+    var lateEntry =
+        state
+            .get("items")
+            .valueStream()
+            .filter(item -> item.get("id").asText().equals(late.get("id")))
+            .findFirst()
+            .orElseThrow();
+    assertTrue(lateEntry.get("afterClose").asBoolean());
+    assertTrue(lateEntry.get("fact").isNull());
+    assertEquals(legacyPlace, lateEntry.get("location").asText());
+    state =
+        moveResponse(
+            post(
+                route + "/items/" + late.get("id") + "/execute",
+                Map.of("version", state.get("plan").get("version").asLong(), "itemVersion", 1)));
+    assertEquals("DONE", state.get("plan").get("status").asText());
+    for (var item : state.get("items")) {
+      String itemId = item.get("id").asText();
+      if (completed.containsKey(itemId)) assertEquals(completed.get(itemId), item.get("fact"));
+    }
+    assertEquals(sale, get("/api/calendar/" + sale.get("id").asText()));
+  }
+
+  private static Map<String, Object> moveItem(String origin) throws Exception {
+    var item = draft();
+    item.put("location", origin);
+    var created = saved(item);
+    return Map.of("id", created.get("id").asText(), "version", created.get("version").asLong());
+  }
+
+  private static Map<String, Object> movePlanInput(
+      String origin, String destination, List<Map<String, Object>> items) {
+    return Map.of(
+        "id",
+        UUID.randomUUID().toString(),
+        "title",
+        "Költözés",
+        "origin",
+        origin,
+        "destination",
+        destination,
+        "items",
+        items);
+  }
+
+  private static JsonNode moveResponse(HttpResponse<byte[]> response) {
+    assertStatus(200, response);
+    return json.readTree(response.body());
+  }
+
   static Map<String, Object> calendarDraft(String type, String date, String itemId) {
     var draft = new LinkedHashMap<String, Object>();
     draft.put("id", UUID.randomUUID().toString());

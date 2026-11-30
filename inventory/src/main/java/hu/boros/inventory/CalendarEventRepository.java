@@ -1,12 +1,26 @@
 package hu.boros.inventory;
 
+import jakarta.persistence.LockModeType;
 import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 
 interface CalendarEventRepository extends JpaRepository<CalendarEvent, String> {
+  @Lock(LockModeType.PESSIMISTIC_WRITE)
+  @Query("select event from CalendarEvent event where event.id = :id")
+  Optional<CalendarEvent> lockPlan(String id);
+
+  List<CalendarEvent> findByTypeAndStatusNotOrderByPlannedStartAscIdAsc(
+      CalendarEvent.Type type, CalendarEvent.Status status);
+
+  @Query(
+      "select distinct key(link) from CalendarEvent event join event.items link where event.type = :type and event.status = :status")
+  List<String> plannedItemIds(CalendarEvent.Type type, CalendarEvent.Status status);
+
   @Query(
       """
       select e from CalendarEvent e

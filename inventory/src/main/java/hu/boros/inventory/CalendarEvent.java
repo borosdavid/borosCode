@@ -29,7 +29,12 @@ public class CalendarEvent {
   @Embeddable
   record EventItem(
       @JdbcTypeCode(SqlTypes.CHAR) @Column(length = 36) String originLocationId,
-      @Column(nullable = false, columnDefinition = "tinyint") boolean reservesSale) {}
+      @Column(nullable = false, columnDefinition = "tinyint") boolean reservesSale,
+      @Column(nullable = false, columnDefinition = "tinyint") boolean addedAfterClose) {
+    EventItem(String originLocationId, boolean reservesSale) {
+      this(originLocationId, reservesSale, false);
+    }
+  }
 
   @Id
   @JdbcTypeCode(SqlTypes.CHAR)
@@ -57,6 +62,17 @@ public class CalendarEvent {
   @JdbcTypeCode(SqlTypes.CHAR)
   @Column(length = 36)
   String locationId;
+
+  @JdbcTypeCode(SqlTypes.CHAR)
+  @Column(length = 36)
+  String moveOriginId;
+
+  @JdbcTypeCode(SqlTypes.CHAR)
+  @Column(length = 36)
+  String moveDestinationId;
+
+  @Column(nullable = false, columnDefinition = "tinyint")
+  boolean moveStarted;
 
   LocalDate plannedStart;
   LocalDate plannedEnd;

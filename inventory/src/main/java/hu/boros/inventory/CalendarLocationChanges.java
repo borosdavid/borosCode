@@ -36,7 +36,9 @@ class CalendarLocationChanges {
     for (var event : related) {
       var previous = event.items.get(itemId);
       event.items.put(
-          itemId, new CalendarEvent.EventItem(newLocation.toString(), previous.reservesSale()));
+          itemId,
+          new CalendarEvent.EventItem(
+              newLocation.toString(), previous.reservesSale(), previous.addedAfterClose()));
     }
   }
 }
