@@ -2,6 +2,10 @@
 
 **Frissítve:** 2026-11-30. Ez a `main` ágon karbantartott állapotfelvétel, nem élő szervermonitor és nem a `main` kódjának funkciólistája.
 
+## Otthontár architektúrafeladatok és promptok – 2026-11-30
+
+A tanulmány ütemezése végrehajtható promptokhoz kapcsolódik. Párhuzamosan előkészíthető a telepítési és restore-ellenőrzés, valamint a közös költöztetési művelet. A többtárgyas költözés a közös műveletre épül, majd az offline olvasás, írás és eszközátadás következik. A teljesítménymunka mérési alaphoz kötött. A fejlesztési célág `dev`, a jelenlegi felhasználói próba ezen a verzión történik. A promptok státusza tervezett. Első kódlépés a B fázis. Az Ubuntu helyreállítás és a valódi eszközpróbák végrehajtása függőben van. [Ütemezett promptok a tudástárban](https://github.com/borosdavid/borosCode-knowledge/blob/main/projects/otthontar/prompts/README.md#fejlesztési-sorrend)
+
 ## Otthontár architektúrafelmérés – 2026-11-30
 
 Elkészült az Otthontár teljes technológiai és architektúrafelmérése, a nyilvános weboldal és a tudástár kapcsolódó részeivel. A kiindulópont a [dev kód](https://github.com/borosdavid/borosCode/commit/0d8e9feb25e9d06113e383f552ea601975c05104). Helyben 23 Java-egységteszt és 30 MySQL 9.7.4 integrációs teszt, 8 website Worker-teszt és az Ubuntu backup fixture sikeres. A kapcsolódó dev GitHub-futás mind a 6 ellenőrzése sikeres. Az üzemelő Ubuntu, a Cloudflare és a valódi telefonok közvetlen ellenőrzése hátravan. A következő javasolt kódlépés a két jelenlegi tényleges költöztetési út közös műveletének leválasztása. A későbbi refaktort a felmérés javaslatként rögzíti. [Tanulmány](https://github.com/borosdavid/borosCode-knowledge/blob/main/projects/otthontar/roadmap/ARCHITEKTURA-TANULMANY-2026-11-30.md)
@@ -80,10 +84,9 @@ A napi mentés egy archívumfájlt készít futásonként, a fotók és DB konzi
 
 ## Következő teendő és akadályok
 
-1. A [01C webes felület](https://github.com/borosdavid/borosCode-knowledge/blob/main/projects/otthontar/prompts/01C-WEB-FELULET.md) esetén a `dev` implementáció elkészült, és a publikus belépőn az átdolgozott HTML már megfigyelhető; a Worker verziózott CSS/JS/manifest útvonalainak 404-es hibáját javítani, majd az Ubuntu teljes futó verzióját és a hitelesített működést ellenőrizni kell. Csak ezután jöhet a címkézett tesztátadás. [Kézi próbamenet](https://github.com/borosdavid/borosCode/blob/a2982a4e90baea4194db17bd8eb0c88fb8613f7d/docs/web-felulet-01c.md).
-2. Az 01 és 01A meglévő PWA- és hozzáférésvédelmi ellenőrzései a kanonikus Cloudflare-es címen. Az iPhone-os offline használat előfeltétele az igazolt telepítés és belépés.
-3. A következő új fejlesztés a [01E–01G költözési és eladási naptár](https://github.com/borosdavid/borosCode-knowledge/blob/main/projects/otthontar/roadmap/KOLTOZESI-NAPTAR.md#ütemezés), online használatra asztalon és iPhone-on. A 01D automatikus mentésének és egy fotó visszaállításának ellenőrzése az éles naptármigráció előtt esedékes.
-4. A naptár ellenőrzött átadása után jön a teljes offline olvasás (02), az offline írás és szinkron (03), majd a végső iPhone-átvétel (04).
+1. A [közös költöztetési művelet](https://github.com/borosdavid/borosCode-knowledge/blob/main/projects/otthontar/prompts/ARCH-B-KOZOS-KOLTOZTETESI-MUVELET.md) az első kódfeladat. A [telepítés és visszaállítás ellenőrzése](https://github.com/borosdavid/borosCode-knowledge/blob/main/projects/otthontar/prompts/ARCH-A-TELEPITES-HELYREALLITAS.md) ezzel párhuzamosan előkészíthető. A 01D időzített futása és fotó-visszaállítása, a tényleges Ubuntu-build és a hitelesített Cloudflare-es próba hátravan.
+2. A naptár javított dev-verzióját védett címen ellenőrizni kell a böngészőből. A [többtárgyas költözés](https://github.com/borosdavid/borosCode-knowledge/blob/main/projects/otthontar/prompts/LELTAR-TOMEGES-KOLTOZESTERVEZES.md) a közös műveletre épül. A felhasználói próba a `dev` verzión történik.
+3. Az ellenőrzött online naptár és költözés után következik a teljes offline olvasás (02), az offline írás és szinkron (03), majd a valós iPhone-os és Androidos átadás (04).
 
 A 00A Docker-próbája és a 01B Windows/privát GitHub-vezérlés élő átvétele külön nyitott ellenőrzés.
 
