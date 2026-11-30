@@ -4,7 +4,7 @@
 
 ## Otthontár többtárgyas költözéstervezés – 2026-11-30
 
-Dávid megerősítette, hogy elsőként a leltárból indítható, több tárgyat kezelő költözéstervezés adná a nagyobb előnyt. A kijelölés, a célhely, a meglévő tervek, az ütközések és a dátum nélküli mentés viselkedése egyeztetés alatt áll. A fejlesztéshez később készül prompt az elfogadott válaszok alapján. [Egyeztetési kérdések](https://github.com/borosdavid/borosCode-knowledge/blob/main/projects/otthontar/roadmap/KOLTOZESI-NAPTAR.md#több-tárgy-kijelölése-a-leltárból)
+Dávid a többtárgyas költözésnél teljes címeket kér helyszínként, engedi a hozzáadást már létrehozott költözéshez, és kéri a dátum nélküli piszkozatot. Másik tervvel ütköző tétel miatt a mentés ne akadjon el. A 7–12. kérdés az eltérő kiindulási címek, a piszkozat folytatása, a költöztetési lista, az átütemezés, a lezárt tervek és az ütköző tárgy részleteit tisztázza. A feladat specifikációs egyeztetés alatt áll. [Kérdések](https://github.com/borosdavid/borosCode-knowledge/blob/main/projects/otthontar/roadmap/KOLTOZESI-NAPTAR.md#több-tárgy-kijelölése-a-leltárból)
 
 ## Otthontár naptár 500-as hiba – 2026-11-30
 
