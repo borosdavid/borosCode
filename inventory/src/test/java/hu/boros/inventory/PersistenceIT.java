@@ -1596,17 +1596,27 @@ class PersistenceIT {
     var edited = saved(row, new Upload("három.jpg", jpeg));
     var first = offline("/changes?limit=1&after=" + cursor);
     assertEquals(hiddenId, first.get("deleted").get(0).asText());
-    var second = offline("/changes?limit=1&at=" + first.get("cursor").asText()
-        + "&after=" + first.get("next").asText());
+    var second =
+        offline(
+            "/changes?limit=1&at="
+                + first.get("cursor").asText()
+                + "&after="
+                + first.get("next").asText());
     assertEquals(edited.get("photos"), second.get("items").get(0).get("photos"));
     assertTrue(second.get("next").isNull());
-    assertStatus(409, offlineResponse("/snapshot?limit=1&at=" + cursor + "&after=" + id, accountId));
+    assertStatus(
+        409, offlineResponse("/snapshot?limit=1&at=" + cursor + "&after=" + id, accountId));
     assertStatus(410, offlineResponse("/changes?after=0:" + UUID.randomUUID(), accountId));
     assertStatus(403, offlineResponse("/snapshot", UUID.randomUUID().toString()));
-    assertStatus(401, HttpClient.newHttpClient().send(
-        HttpRequest.newBuilder(URI.create(origin + "/api/offline/v1/snapshot"))
-            .header("X-Otthontar-User", accountId).GET().build(),
-        HttpResponse.BodyHandlers.ofByteArray()));
+    assertStatus(
+        401,
+        HttpClient.newHttpClient()
+            .send(
+                HttpRequest.newBuilder(URI.create(origin + "/api/offline/v1/snapshot"))
+                    .header("X-Otthontar-User", accountId)
+                    .GET()
+                    .build(),
+                HttpResponse.BodyHandlers.ofByteArray()));
   }
 
   @Test
@@ -1623,22 +1633,28 @@ class PersistenceIT {
     var staged = new CountDownLatch(1);
     var release = new CountDownLatch(1);
     try (var pool = Executors.newFixedThreadPool(2)) {
-      var delayed = pool.submit(() -> transactions.executeWithoutResult(tx -> {
-        ledger.transition(firstId, rowA.get("version").asLong(), "trash");
-        staged.countDown();
-        await(release);
-      }));
+      var delayed =
+          pool.submit(
+              () ->
+                  transactions.executeWithoutResult(
+                      tx -> {
+                        ledger.transition(firstId, rowA.get("version").asLong(), "trash");
+                        staged.countDown();
+                        await(release);
+                      }));
       try {
         await(staged);
-        var early = pool.submit(() -> ledger.transition(secondId, rowB.get("version").asLong(), "trash"));
+        var early =
+            pool.submit(() -> ledger.transition(secondId, rowB.get("version").asLong(), "trash"));
         early.get(8, TimeUnit.SECONDS);
         var middle = offline("/changes?after=" + initial);
         assertEquals(1, middle.get("items").size());
         assertEquals(secondId.toString(), middle.get("items").get(0).get("id").asText());
-        transactions.executeWithoutResult(tx -> {
-          ledger.transition(abortedId, rowRollback.get("version").asLong(), "trash");
-          tx.setRollbackOnly();
-        });
+        transactions.executeWithoutResult(
+            tx -> {
+              ledger.transition(abortedId, rowRollback.get("version").asLong(), "trash");
+              tx.setRollbackOnly();
+            });
         assertEquals(middle.get("cursor"), offline("/snapshot?limit=1").get("cursor"));
         release.countDown();
         delayed.get(8, TimeUnit.SECONDS);
@@ -1659,9 +1675,14 @@ class PersistenceIT {
     return json.readTree(response.body());
   }
 
-  private static HttpResponse<byte[]> offlineResponse(String route, String account) throws Exception {
-    return http.send(HttpRequest.newBuilder(URI.create(origin + "/api/offline/v1" + route))
-        .header("X-Otthontar-User", account).GET().build(), HttpResponse.BodyHandlers.ofByteArray());
+  private static HttpResponse<byte[]> offlineResponse(String route, String account)
+      throws Exception {
+    return http.send(
+        HttpRequest.newBuilder(URI.create(origin + "/api/offline/v1" + route))
+            .header("X-Otthontar-User", account)
+            .GET()
+            .build(),
+        HttpResponse.BodyHandlers.ofByteArray());
   }
 
   private static Map<String, Object> moveItem(String origin) throws Exception {

@@ -11,9 +11,9 @@ class Actions {
 
   private final EntityManager entities;
   private final ActionRepository actions;
-  private final OfflineChanges offline;
+  private final InventoryChanges offline;
 
-  Actions(EntityManager entities, ActionRepository actions, OfflineChanges offline) {
+  Actions(EntityManager entities, ActionRepository actions, InventoryChanges offline) {
     this.entities = entities;
     this.actions = actions;
     this.offline = offline;

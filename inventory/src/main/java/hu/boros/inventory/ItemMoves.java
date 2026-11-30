@@ -10,9 +10,9 @@ import org.springframework.transaction.annotation.Transactional;
 class ItemMoves {
   private final ItemRepository items;
   private final MoveRecorder recorder;
-  private final OfflineChanges offline;
+  private final InventoryChanges offline;
 
-  ItemMoves(ItemRepository items, MoveRecorder recorder, OfflineChanges offline) {
+  ItemMoves(ItemRepository items, MoveRecorder recorder, InventoryChanges offline) {
     this.items = items;
     this.recorder = recorder;
     this.offline = offline;

@@ -46,7 +46,7 @@ public class Ledger {
   private final CalendarFacts facts;
   private final CalendarLocationChanges locationChanges;
   private final ItemMoves moves;
-  private final OfflineChanges offline;
+  private final InventoryChanges offline;
 
   Ledger(
       EntityManager entities,
@@ -59,7 +59,7 @@ public class Ledger {
       CalendarFacts facts,
       CalendarLocationChanges locationChanges,
       ItemMoves moves,
-      OfflineChanges offline) {
+      InventoryChanges offline) {
     this.entities = entities;
     this.locations = locations;
     this.items = items;

@@ -9,8 +9,14 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
+interface InventoryChanges {
+  void item(String id);
+
+  void catalog();
+}
+
 @Service
-class OfflineChanges {
+class OfflineChanges implements InventoryChanges {
   static final long RETAINED_REVISIONS = 50_000;
   private static final Logger log = LoggerFactory.getLogger(OfflineChanges.class);
 
@@ -22,11 +28,13 @@ class OfflineChanges {
     this.entities = entities;
   }
 
-  void item(String id) {
+  @Override
+  public void item(String id) {
     pending().items.add(id);
   }
 
-  void catalog() {
+  @Override
+  public void catalog() {
     pending().catalog = true;
   }
 
