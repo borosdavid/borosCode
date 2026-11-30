@@ -20,31 +20,7 @@ function confirmChange(text) {
     confirmation.hidden = false;
 }
 function esc(v) {return String(v ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
-async function api(path, options) {
-    const writing = options?.method && !['GET','HEAD','OPTIONS'].includes(options.method.toUpperCase());
-    const authHeaders = writing ? await AccountAuth.writeHeaders() : {};
-    let res, raw;
-    try {
-        res=await fetch(appUrl('api/'+path), {...options, cache:'no-store', headers:{...options?.headers, ...authHeaders, 'X-Otthontar-Request':'1'}});
-        raw=await res.text();
-    } catch (cause) {
-        const error = new Error('Megszakadt a kapcsolat. Próbáld újra.', {cause});
-        error.outcomeUnknown = writing;
-        throw error;
-    }
-    if(!res.ok) {
-        if(res.status===401)AccountAuth.expired();
-        let detail;
-        try { detail=JSON.parse(raw).detail; } catch {}
-        const error=new Error(detail || 'A művelet sikertelen ('+res.status+'). Próbáld újra.');
-        error.status=res.status;
-        error.outcomeUnknown=writing && (res.status===408 || res.status>=500);
-        error.applicationProblem=res.headers.get('Content-Type')?.startsWith('application/problem+json');
-        throw error;
-    }
-    try { return raw ? JSON.parse(raw) : null; }
-    catch (error) { error.outcomeUnknown=writing; throw error; }
-}
+const api = AccountAuth.api;
 function options(){return places.map(p=>'<option value="'+esc(p.id)+'">'+esc(p.name)+'</option>').join('');}
 window.addEventListener('beforeunload',e=>{if(dirty()){e.preventDefault();e.returnValue=true;}});
 function actionLabel(row) {
@@ -248,6 +224,33 @@ async function list(filters={}) {
     search.addEventListener('input', draw);
     draw();
 }
+function confirmCalendarLocation(problem) {
+    const dialog = document.querySelector('#calendar-location-dialog');
+    const name = id => places.find(place => place.id === id)?.name || id;
+    document.querySelector('#calendar-location-places').textContent =
+        name(problem.approval.from) + ' → ' + name(problem.approval.to);
+    const list = document.querySelector('#calendar-location-events');
+    list.replaceChildren(...problem.events.map(event => {
+        const row = document.createElement('li');
+        row.textContent = event.title + ' (' + event.date + ')';
+        return row;
+    }));
+    dialog.returnValue = 'cancel';
+    return new Promise(resolve => {
+        dialog.addEventListener('close', () => resolve(dialog.returnValue === 'approve'), {once: true});
+        dialog.showModal();
+    });
+}
+
+function confirmPhotoWifi() {
+    const dialog = document.querySelector('#photo-wifi-dialog');
+    dialog.returnValue = 'cancel';
+    return new Promise(resolve => {
+        dialog.addEventListener('close', () => resolve(dialog.returnValue === 'confirm'), {once: true});
+        dialog.showModal();
+    });
+}
+
 function editor(item) {
     content.replaceChildren(document.querySelector('#editor').content.cloneNode(true));
     const form=content.querySelector('form'), fields=form.elements;
@@ -255,6 +258,11 @@ function editor(item) {
     const returnPath=['koltoztetes','eladas'].includes(source)?appUrl('leltar/'+source):appUrl('leltar');
     form.querySelector('.back-link').href = returnPath;
     form.querySelector('h1').textContent = item.id ? item.name : 'Új tárgy';
+    const calendarLink = form.querySelector('[data-calendar-event]');
+    if (item.id && !item.trashed) {
+        calendarLink.href = appUrl('leltar/naptar?item=' + encodeURIComponent(item.id));
+        calendarLink.hidden = false;
+    }
     const id=item.id || crypto.randomUUID();
     let version=item.version||0, photos=item.photos||[], pending=[], cover=item.cover||'', baseline;
     const keys=['actionId','destination','name','description','location','status','asking','link','actual','soldDate'];
@@ -310,7 +318,8 @@ function editor(item) {
     fields.actionId.onchange=()=>{fields.destination.value='';visibility();};
     fields.location.onchange=()=>{if(fields.destination.value===fields.location.value)fields.destination.value='';visibility();};
     fields.destination.onchange=visibility;
-    form.querySelector('[data-complete]').onclick=()=>{fields.location.value=fields.destination.value;fields.destination.value='';fields.actionId.value='';visibility();};
+    const moveButton = form.querySelector('[data-complete]');
+    moveButton.type = 'submit';
     let preparing = false, saveAttempt = null;
     async function selectPhotos(e) {
         const files = [...e.target.files];
@@ -356,30 +365,86 @@ function editor(item) {
             Object.assign(draft,{id,version,cover:pending.some(p=>p.key===cover)?'new:'+pending.findIndex(p=>p.key===cover):cover});
             for(const k of ['asking','actual','soldDate'])if(!draft[k])draft[k]=null;
             const kind=actions.find(a=>a.id===draft.actionId)?.kind;
+            if(e.submitter===moveButton)draft.executeMove=true;
             if(kind!=='MOVE') draft.destination=null;
             if(kind!=='SALE') draft.status='KEEP';
             if(draft.status==='KEEP')Object.assign(draft,{link:'',asking:null});
             if(draft.status!=='SOLD')Object.assign(draft,{actual:null,soldDate:null});
-            try{OtthontarPhotos.validateTotal(pending.map(p=>p.file),new Blob([JSON.stringify(draft)]).size);}catch(err){warn(err);return;}
-            const data=new FormData();data.append('draft',new Blob([JSON.stringify(draft)],{type:'application/json'}));
-            pending.forEach(p=>data.append('files',p.file));
-            saveAttempt={id:crypto.randomUUID(),data,uncertain:false};
+            const json = new Blob([JSON.stringify(draft)], {type:'application/json'});
+            let plan;
+            try { plan = OtthontarPhotos.uploadPlan(pending.map(photo=>photo.file), json.size); }
+            catch(err) { warn(err); return; }
+            const data = new FormData();
+            data.append('draft', json);
+            if (plan.staged) {
+                data.append('uploadedPhotos', new Blob(
+                    [JSON.stringify(pending.map(photo=>photo.key))], {type:'application/json'}));
+            } else {
+                pending.forEach(photo=>data.append('files',photo.file));
+            }
+            saveAttempt = {id:crypto.randomUUID(),data,uncertain:false,
+                wifiOnly:plan.wifiOnly, staged:plan.staged ? [...pending] : []};
         }
         form.inert=true;
-        try{
-            await api('items',{method:'POST',body:saveAttempt.data,headers:{'X-Otthontar-Save-Id':saveAttempt.id}});
+        let approved = false, guard, finalRequest = false;
+        try {
+            if (saveAttempt.wifiOnly && saveAttempt.staged.some(photo=>!photo.staged))
+                guard = await OtthontarPhotos.wifiUpload(confirmPhotoWifi);
+            const staged = saveAttempt.staged;
+            for (const [index, photo] of staged.entries()) {
+                if (photo.staged) continue;
+                guard?.check();
+                confirmChange(`Fotók feltöltése · ${index + 1} / ${staged.length}`);
+                const body = new FormData();
+                body.append('file', photo.file);
+                await api('items/uploads/'+photo.key, {method:'PUT',body,signal:guard?.signal});
+                photo.staged = true;
+            }
+            guard?.check();
+            finalRequest = true;
+            if (staged.length) confirmChange('Adatlap mentése…');
+            await api('items',{method:'POST',body:saveAttempt.data,signal:guard?.signal,
+                headers:{'X-Otthontar-Save-Id':saveAttempt.id}});
             dirty=()=>false;location.replace(returnPath);
         }catch(err){
-            saveAttempt.uncertain ||= err.outcomeUnknown === true;
+            saveAttempt.uncertain ||= finalRequest && err.outcomeUnknown === true;
+            if (!finalRequest) {
+                if (!saveAttempt.uncertain) saveAttempt = null;
+                if (guard?.signal.aborted) warn(new Error('Megváltozott a kapcsolat. Folytatáshoz csatlakozz Wi-Fihez.'));
+                else warn(err);
+                return;
+            }
             // Keep the exact submitted data while its outcome is uncertain. An application-level
             // rejection of that same request can resolve the uncertainty and restore editing.
-            const rejected=err.applicationProblem && [404,409,422].includes(err.status);
+            const rejected=err.applicationProblem && [404,409,413,422].includes(err.status);
+            if(rejected && err.problem?.code==='CALENDAR_LOCATION_APPROVAL'){
+                const attempt=saveAttempt;
+                saveAttempt=null;
+                confirmation.hidden=true;
+                if(await confirmCalendarLocation(err.problem)){
+                    attempt.data.set('calendarApproval',new Blob([JSON.stringify(err.problem.approval)],{type:'application/json'}));
+                    saveAttempt={...attempt,id:crypto.randomUUID(),uncertain:false};
+                    approved=true;
+                }else{
+                    form.inert=false;
+                    fields.location.focus();
+                }
+                return;
+            }
+            if(err.problem?.code==='PHOTO_UPLOAD_MISSING'){
+                pending.forEach(photo=>{photo.staged=false;});
+                saveAttempt=null;
+                warn(err);
+                return;
+            }
             if(!saveAttempt.uncertain || rejected)saveAttempt=null;
             warn(saveAttempt ? new Error(err.message+' A mentés eredménye még bizonytalan. A Mentés gombbal ugyanazt a kérést próbálhatod újra.') : err);
             if(!saveAttempt && err.status===409)try{await conflict();}catch(other){warn(other);}
         }finally{
+            guard?.close();
             form.querySelectorAll('fieldset, #conflict').forEach(part=>{part.inert=!!saveAttempt;});
             form.inert=false;
+            if(approved)form.requestSubmit();
         }
     };
 }

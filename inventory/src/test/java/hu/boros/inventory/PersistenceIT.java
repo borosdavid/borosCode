@@ -11,7 +11,10 @@ import java.net.http.*;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.sql.*;
+import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -21,7 +24,10 @@ import org.hibernate.SessionFactory;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.boot.builder.SpringApplicationBuilder;
+import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Primary;
 import org.springframework.scheduling.annotation.ScheduledAnnotationBeanPostProcessor;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -56,6 +62,15 @@ class PersistenceIT {
   static Map<String, String> originalSchema;
   static List<Map<String, Object>> legacyList;
   static Map<String, Map<String, Object>> legacyDetails;
+
+  @TestConfiguration(proxyBeanMethods = false)
+  static class FixedCalendarClock {
+    @Bean
+    @Primary
+    Clock fixtureClock() {
+      return Clock.fixed(Instant.parse("2026-11-28T23:30:00Z"), ZoneOffset.UTC);
+    }
+  }
 
   @BeforeAll
   static void start() throws Exception {
@@ -112,6 +127,11 @@ class PersistenceIT {
       sql.executeUpdate(
           "update item set cover='" + firstPhoto + "' where id='" + legacyIds.getFirst() + "'");
     }
+    Flyway.configure()
+        .dataSource(databaseUrl, databaseUser, databasePassword)
+        .target("5")
+        .load()
+        .migrate();
     originalSchema = schema();
     legacyList =
         rows(
@@ -141,7 +161,7 @@ class PersistenceIT {
 
   static void startApplication() {
     context =
-        new SpringApplicationBuilder(Inventory.class)
+        new SpringApplicationBuilder(Inventory.class, FixedCalendarClock.class)
             .run(
                 "--server.port=0",
                 "--server.address=127.0.0.1",
@@ -520,6 +540,97 @@ class PersistenceIT {
   }
 
   @Test
+  void savesMoreThanOneHundredMegabytesInSeparateRequestsAndCommitsPhotosOnce() throws Exception {
+    var draft = draft();
+    var largeJpeg = Arrays.copyOf(jpeg, 35_000_000);
+    var first = UUID.randomUUID().toString();
+    var second = UUID.randomUUID().toString();
+    var third = UUID.randomUUID().toString();
+    String operation = UUID.randomUUID().toString();
+    int before = imagingCalls.get();
+    assertStatus(204, stage(first, "elso.jpg", largeJpeg));
+    assertStatus(204, stage(first, "elso.jpg", largeJpeg));
+    assertStatus(409, stage(first, "masik.jpg", jpeg));
+    assertStatus(204, stage(second, "masodik.jpg", largeJpeg));
+    assertStatus(204, stage(third, "harmadik.jpg", largeJpeg));
+    assertEquals(before + 3, imagingCalls.get());
+    var uploads = List.of(first, second, third);
+    String firstPhoto =
+        rows("select photo_id from pending_photo_upload where upload_id='" + first + "'")
+            .getFirst()
+            .get("photo_id")
+            .toString();
+    assertStatus(404, request("GET", "/api/photos/" + firstPhoto + "/original", null));
+
+    draft.put("cover", "new:3");
+    assertStatus(422, saveWithUploads(draft, operation, null, uploads));
+    assertFalse(containsId(get("/api/items"), draft.get("id").toString()));
+    assertStatus(404, request("GET", "/api/photos/" + firstPhoto + "/original", null));
+    draft.put("cover", "new:1");
+    var saved = saveWithUploads(draft, operation, null, uploads);
+    assertStatus(200, saved);
+    var item = json.readTree(saved.body());
+    assertEquals(3, item.get("photos").size());
+    assertEquals(firstPhoto, item.get("photos").get(0).get("id").asText());
+    assertEquals(item.get("photos").get(1).get("id"), item.get("cover"));
+    assertEquals("harmadik.jpg", item.get("photos").get(2).get("filename").asText());
+    var repeated = saveWithUploads(draft, operation, null, uploads);
+    assertStatus(200, repeated);
+    assertEquals(item, json.readTree(repeated.body()));
+    assertEquals(before + 3, imagingCalls.get());
+    var missing = saveWithUploads(draft(), UUID.randomUUID().toString(), null, uploads);
+    assertStatus(409, missing);
+    assertEquals("PHOTO_UPLOAD_MISSING", json.readTree(missing.body()).get("code").asText());
+  }
+
+  @Test
+  void removesExpiredPendingImagesAndLeavesCommittedImagesAlone() throws Exception {
+    String id = UUID.randomUUID().toString();
+    assertStatus(204, stage(id, "idozites.jpg", jpeg));
+    var result = rows("select photo_id from pending_photo_upload where upload_id='" + id + "'");
+    String photo = result.getFirst().get("photo_id").toString();
+    var photos = context.getBean(Photos.class);
+    assertTrue(Files.exists(photos.path(photo, false)));
+    try (var connection = connection();
+        var sql = connection.createStatement()) {
+      sql.executeUpdate(
+          "update pending_photo_upload set expires_at=current_timestamp - interval 1 hour where upload_id='"
+              + id
+              + "'");
+    }
+    context.getBean(PhotoUploads.class).expire();
+    photos.cleanup();
+    assertFalse(Files.exists(photos.path(photo, false)));
+    assertFalse(Files.exists(photos.path(photo, true)));
+    assertTrue(
+        rows("select upload_id from pending_photo_upload where upload_id='" + id + "'").isEmpty());
+  }
+
+  static HttpResponse<byte[]> stage(String id, String filename, byte[] bytes) throws Exception {
+    String boundary = UUID.randomUUID().toString();
+    var body =
+        HttpRequest.BodyPublishers.concat(
+            HttpRequest.BodyPublishers.ofString(
+                "--"
+                    + boundary
+                    + "\r\nContent-Disposition: form-data; name=\"file\"; filename=\""
+                    + filename
+                    + "\"\r\nContent-Type: image/jpeg\r\n\r\n"),
+            HttpRequest.BodyPublishers.ofByteArray(bytes),
+            HttpRequest.BodyPublishers.ofString("\r\n--" + boundary + "--\r\n"));
+    return http.send(
+        HttpRequest.newBuilder(URI.create(origin + "/api/items/uploads/" + id))
+            .timeout(Duration.ofSeconds(30))
+            .header("Content-Type", "multipart/form-data; boundary=" + boundary)
+            .header("X-Otthontar-Request", "1")
+            .header(csrfHeader, csrfToken)
+            .header("X-Otthontar-User", accountId)
+            .PUT(body)
+            .build(),
+        HttpResponse.BodyHandlers.ofByteArray());
+  }
+
+  @Test
   void concurrentAndRepeatedPhotoSaveWithSameOperationAppliesOnce() throws Exception {
     var draft = draft();
     saved(draft);
@@ -703,6 +814,539 @@ class PersistenceIT {
     }
   }
 
+  @Test
+  void calendarUsesInclusiveEventDaysAndExclusiveQueryEnd() throws Exception {
+    String item = saved(draft()).get("id").asText();
+    var event = calendarDraft("MOVE", "2026-12-31", item);
+    event.put("plannedEnd", "2027-01-02");
+    var created = createCalendar(event);
+    String id = created.get("id").asText();
+    assertEquals("2027-01-02", created.get("plannedEnd").asText());
+    assertTrue(containsId(calendarPeriod("2026-12-31", "2027-01-01", item), id));
+    assertTrue(containsId(calendarPeriod("2027-01-01", "2027-01-02", item), id));
+    assertTrue(containsId(calendarPeriod("2027-01-02", "2027-01-03", item), id));
+    assertFalse(containsId(calendarPeriod("2027-01-03", "2027-01-04", item), id));
+    assertFalse(containsId(calendarPeriod("2026-12-30", "2026-12-31", item), id));
+
+    event.put("version", created.get("version").asLong());
+    event.put("status", "DONE");
+    event.put("actualStart", "2027-01-03");
+    assertStatus(422, request("PUT", "/api/calendar/" + id, event));
+    event.put("actualEnd", "2027-01-02");
+    assertStatus(422, request("PUT", "/api/calendar/" + id, event));
+    event.put("actualEnd", "2027-01-04");
+    assertStatus(200, request("PUT", "/api/calendar/" + id, event));
+    var completed = get("/api/calendar/" + id);
+    assertEquals("2026-12-31", completed.get("plannedStart").asText());
+    assertFalse(containsId(calendarPeriod("2027-01-01", "2027-01-03", item), id));
+    assertTrue(containsId(calendarPeriod("2027-01-04", "2027-01-05", item), id));
+    assertStatus(422, request("GET", "/api/calendar?from=2026-01-01&until=2027-01-03", null));
+  }
+
+  @Test
+  void calendarWarnsOnOverlappingPlansAndKeepsOverdueEventsOpen() throws Exception {
+    String item = saved(draft()).get("id").asText();
+    String second = saved(draft()).get("id").asText();
+    String originLocation = createPlace();
+    var move = calendarDraft("MOVE", "2001-02-01", item);
+    move.put("plannedEnd", "2001-02-03");
+    move.put(
+        "items",
+        List.of(
+            Map.of("itemId", item, "originLocationId", originLocation), Map.of("itemId", second)));
+    var savedMove = createCalendar(move);
+    String moveId = savedMove.get("id").asText();
+    assertTrue(savedMove.get("overdue").asBoolean());
+    assertEquals("PLANNED", savedMove.get("status").asText());
+    var sale = createCalendar(calendarDraft("SALE", "2001-02-03", item));
+    var warning = sale.get("warnings").get(0);
+    assertEquals("SALE_MOVE_OVERLAP", warning.get("code").asText());
+    assertEquals(moveId, warning.get("eventIds").get(0).asText());
+    assertEquals(1, get("/api/calendar/" + moveId).get("warnings").size());
+    assertEquals(
+        0, createCalendar(calendarDraft("SALE", "2001-02-04", second)).get("warnings").size());
+    var filtered =
+        get(
+            "/api/calendar?from=2001-02-01&until=2001-02-05&type=MOVE"
+                + "&status=PLANNED&locationId="
+                + originLocation
+                + "&itemId="
+                + item);
+    assertEquals(1, filtered.size());
+    assertEquals(moveId, filtered.get(0).get("id").asText());
+    assertEquals(2, filtered.get(0).get("items").size());
+  }
+
+  @Test
+  void calendarSaleReservationSurvivesParallelWritesAndIsReleasedOnCancellation() throws Exception {
+    String item = saved(draft()).get("id").asText();
+    var first = calendarDraft("SALE", "2027-03-01", item);
+    var second = calendarDraft("SALE", "2027-03-03", item);
+    var start = new CountDownLatch(1);
+    try (var workers = Executors.newFixedThreadPool(2)) {
+      var left =
+          workers.submit(
+              () -> {
+                await(start);
+                return postUnchecked("/api/calendar", first);
+              });
+      var right =
+          workers.submit(
+              () -> {
+                await(start);
+                return postUnchecked("/api/calendar", second);
+              });
+      start.countDown();
+      assertEquals(
+          List.of(201, 409),
+          java.util.stream.Stream.of(
+                  left.get(15, TimeUnit.SECONDS), right.get(15, TimeUnit.SECONDS))
+              .sorted()
+              .toList());
+    }
+    var listed = calendarPeriod("2027-03-01", "2027-03-05", item);
+    assertEquals(1, listed.size());
+    var winning = listed.get(0);
+    var winningDraft = winning.get("id").asText().equals(first.get("id")) ? first : second;
+    var losingDraft = winningDraft == first ? second : first;
+    assertStatus(404, request("GET", "/api/calendar/" + losingDraft.get("id"), null));
+    var duplicate = post("/api/calendar", losingDraft);
+    assertStatus(409, duplicate);
+    var conflicting = json.readTree(duplicate.body()).get("conflictingEvents").get(0);
+    assertEquals(winning.get("id"), conflicting.get("id"));
+    assertEquals(winning.get("title"), conflicting.get("title"));
+    assertStatus(409, post("/api/calendar", winningDraft));
+    winningDraft.put("version", winning.get("version").asLong());
+    winningDraft.put("status", "CANCELLED");
+    assertStatus(200, request("PUT", "/api/calendar/" + winningDraft.get("id"), winningDraft));
+    assertStatus(201, post("/api/calendar", losingDraft));
+    var cancelled = get("/api/calendar/" + winningDraft.get("id"));
+    assertEquals("CANCELLED", cancelled.get("status").asText());
+    assertEquals(winningDraft.get("plannedStart"), cancelled.get("plannedStart").asText());
+  }
+
+  @Test
+  void calendarLocationOnlyChangeRevisionsAndMissingLinksAreHandled() throws Exception {
+    String item = saved(draft()).get("id").asText();
+    String other = saved(draft()).get("id").asText();
+    String firstLocation = createPlace();
+    String secondLocation = createPlace();
+    var event = calendarDraft("MOVE", "2027-05-01", item);
+    event.put("locationId", firstLocation);
+    event.put(
+        "items",
+        List.of(
+            Map.of("itemId", item, "originLocationId", firstLocation),
+            Map.of("itemId", other, "originLocationId", firstLocation)));
+    var baseline = createCalendar(event);
+    String id = baseline.get("id").asText();
+    event.put("version", baseline.get("version").asLong());
+    event.put(
+        "items",
+        List.of(
+            Map.of("itemId", item, "originLocationId", secondLocation),
+            Map.of("itemId", other, "originLocationId", firstLocation)));
+    assertStatus(200, request("PUT", "/api/calendar/" + id, event));
+    var updated = get("/api/calendar/" + id);
+    assertTrue(updated.get("version").asLong() > baseline.get("version").asLong());
+    assertEquals(firstLocation, updated.get("locationId").asText());
+    for (var link : updated.get("items")) {
+      String expected = item.equals(link.get("itemId").asText()) ? secondLocation : firstLocation;
+      assertEquals(expected, link.get("originLocationId").asText());
+    }
+    event.put("title", "Felülírási kísérlet");
+    assertStatus(409, request("PUT", "/api/calendar/" + id, event));
+    assertEquals(updated, get("/api/calendar/" + id));
+
+    event.put("version", updated.get("version").asLong());
+    event.put("items", List.of(Map.of("itemId", item), Map.of("itemId", item)));
+    assertStatus(422, request("PUT", "/api/calendar/" + id, event));
+    event.put("items", List.of(Map.of("itemId", UUID.randomUUID().toString())));
+    assertStatus(422, request("PUT", "/api/calendar/" + id, event));
+    event.put(
+        "items", List.of(Map.of("itemId", item, "originLocationId", UUID.randomUUID().toString())));
+    assertStatus(422, request("PUT", "/api/calendar/" + id, event));
+    assertEquals(updated, get("/api/calendar/" + id));
+  }
+
+  @Test
+  void calendarAllowsOnlyOneUpdateAtTheSameRevision() throws Exception {
+    var first = calendarDraft("OTHER", "2027-06-01", null);
+    var before = createCalendar(first);
+    first.put("version", before.get("version").asLong());
+    first.put("title", "Első változat");
+    var second = new LinkedHashMap<>(first);
+    second.put("title", "Második változat");
+    String route = "/api/calendar/" + first.get("id");
+    race(() -> putCalendarUnchecked(route, first), () -> putCalendarUnchecked(route, second));
+    var after = get(route);
+    assertEquals(before.get("version").asLong() + 1, after.get("version").asLong());
+    assertTrue(
+        List.of(first.get("title"), second.get("title")).contains(after.get("title").asText()));
+  }
+
+  static int putCalendarUnchecked(String route, Map<String, Object> draft) {
+    try {
+      return request("PUT", route, draft).statusCode();
+    } catch (Exception exception) {
+      throw new IllegalStateException(exception);
+    }
+  }
+
+  @Test
+  void calendarHistorySurvivesTrashAndPermanentDeletion() throws Exception {
+    String item = saved(draft()).get("id").asText();
+    String location = createPlace();
+    var event = calendarDraft("OTHER", null, item);
+    event.put("locationId", location);
+    event.put("items", List.of(Map.of("itemId", item, "originLocationId", location)));
+    event.put("status", "DONE");
+    event.put("actualStart", "2024-02-29");
+    String id = createCalendar(event).get("id").asText();
+    assertStatus(200, post("/api/items/" + item + "/trash?version=1", null));
+    assertEquals(1, get("/api/calendar/" + id).get("items").size());
+    try (var db = connection();
+        var sql = db.prepareStatement("delete from location where id=?")) {
+      sql.setString(1, location);
+      assertEquals(1, sql.executeUpdate());
+    }
+    var withoutLocation = get("/api/calendar/" + id);
+    assertTrue(withoutLocation.get("locationId").isNull());
+    assertTrue(withoutLocation.get("items").get(0).get("originLocationId").isNull());
+    assertStatus(200, post("/api/items/" + item + "/purge?version=2", null));
+    var history = get("/api/calendar/" + id);
+    assertEquals(0, history.get("items").size());
+    assertEquals("2024-02-29", history.get("actualStart").asText());
+  }
+
+  @Test
+  void calendarUsesTheExistingSessionAndCsrfProtection() throws Exception {
+    try (var anonymous = HttpClient.newHttpClient()) {
+      var list =
+          HttpRequest.newBuilder(
+                  URI.create(origin + "/api/calendar?from=2027-01-01&until=2027-02-01"))
+              .GET()
+              .build();
+      assertStatus(401, anonymous.send(list, HttpResponse.BodyHandlers.ofByteArray()));
+      var write =
+          HttpRequest.newBuilder(URI.create(origin + "/api/calendar"))
+              .header("Content-Type", "application/json")
+              .header("X-Otthontar-Request", "1")
+              .POST(HttpRequest.BodyPublishers.ofString("{}"))
+              .build();
+      assertStatus(401, anonymous.send(write, HttpResponse.BodyHandlers.ofByteArray()));
+    }
+    var draft = calendarDraft("OTHER", "2027-01-01", null);
+    var invalidToken =
+        HttpRequest.newBuilder(URI.create(origin + "/api/calendar"))
+            .header("Content-Type", "application/json")
+            .header("X-Otthontar-Request", "1")
+            .header("X-Otthontar-User", accountId)
+            .header(csrfHeader, "invalid-csrf")
+            .POST(HttpRequest.BodyPublishers.ofByteArray(json.writeValueAsBytes(draft)))
+            .build();
+    assertStatus(403, http.send(invalidToken, HttpResponse.BodyHandlers.ofByteArray()));
+    assertStatus(404, request("GET", "/api/calendar/" + draft.get("id"), null));
+    assertStatus(201, post("/api/calendar", draft));
+  }
+
+  @Test
+  void calendarRetainsExistingIdsWhenLinkingOlderSales() throws Exception {
+    var legacy = draft();
+    legacy.put("status", "SOLD");
+    legacy.put("actionId", "SALE");
+    legacy.put("soldDate", "2026-10-08");
+    String item = saved(legacy).get("id").asText();
+    String factId = CalendarFacts.saleId(item).toString();
+    var before = calendarPeriod("2026-10-08", "2026-10-09", item);
+    assertEquals(factId, before.get(0).get("id").asText());
+    var path = "/api/calendar/facts/" + factId;
+    assertEquals(item, get(path).get("itemId").asText());
+    assertStatus(
+        404,
+        request(
+            "GET",
+            "/api/calendar/facts/" + CalendarFacts.saleId(UUID.randomUUID().toString()),
+            null));
+
+    var event = createCalendar(calendarDraft("SALE", "2026-10-08", item));
+    assertEquals(event.get("id"), get(path + "/candidates").get(0).get("id"));
+    assertStatus(
+        200,
+        request(
+            "PUT",
+            path + "/assignment",
+            Map.of(
+                "eventId", event.get("id").asText(),
+                "eventVersion", event.get("version").asLong(),
+                "factVersion", get(path).get("version").asLong())));
+    var after = calendarPeriod("2026-10-08", "2026-10-09", item);
+    assertEquals(1, after.size());
+    assertEquals(factId, after.get(0).get("facts").get(0).get("id").asText());
+    assertEquals(event.get("id"), get(path).get("eventId"));
+  }
+
+  @Test
+  void calendarReadsLegacySalesAndTracksCorrectionsAndWithdrawal() throws Exception {
+    var oldSale = calendarPeriod("2026-11-13", "2026-11-14", legacyIds.getFirst());
+    assertEquals(1, oldSale.size());
+    assertEquals("INVENTORY", oldSale.get(0).get("source").asText());
+    assertEquals(
+        CalendarFacts.saleId(legacyIds.getFirst()).toString(), oldSale.get(0).get("id").asText());
+    assertEquals(0, calendarPeriod("2026-11-13", "2026-11-14", legacyIds.get(1)).size());
+
+    var draft = draft();
+    draft.put("status", "LISTED");
+    draft.put("actionId", "SALE");
+    String item = saved(draft).get("id").asText();
+    var plan = createCalendar(calendarDraft("SALE", "2026-11-27", item));
+    var path = "/api/calendar/" + plan.get("id").asText();
+    assertStatus(
+        200,
+        post(
+            "/api/items/" + item + "/sold",
+            Map.of("version", 1, "actual", 1200, "soldDate", "2026-11-27")));
+    assertStatus(
+        409,
+        post(
+            "/api/items/" + item + "/sold",
+            Map.of("version", 1, "actual", 1200, "soldDate", "2026-11-27")));
+    assertEquals(1, calendarPeriod("2026-11-27", "2026-11-28", item).size());
+    var attached = get(path);
+    assertEquals("PLANNED", attached.get("status").asText());
+    assertEquals("2026-11-27", attached.get("facts").get(0).get("date").asText());
+
+    draft.put("version", 2);
+    draft.put("status", "SOLD");
+    draft.put("soldDate", "2026-11-28");
+    saved(draft);
+    var corrected = calendarPeriod("2026-11-28", "2026-11-29", item);
+    assertEquals(1, corrected.size());
+    assertEquals(CalendarFacts.saleId(item).toString(), corrected.get(0).get("id").asText());
+    assertEquals(plan.get("id"), corrected.get(0).get("facts").get(0).get("eventId"));
+
+    draft.put("version", 3);
+    draft.put("status", "LISTED");
+    draft.remove("soldDate");
+    saved(draft);
+    assertEquals(0, calendarPeriod("2026-11-28", "2026-11-29", item).size());
+    assertTrue(get(path).get("facts").get(0).get("withdrawn").asBoolean());
+
+    var direct = draft();
+    String directId = saved(direct).get("id").asText();
+    var directPlan = createCalendar(calendarDraft("SALE", "2026-11-27", directId));
+    direct.put("version", 1);
+    direct.put("actionId", "SALE");
+    direct.put("status", "SOLD");
+    saved(direct);
+    assertEquals(0, get("/api/calendar/" + directPlan.get("id").asText()).get("facts").size());
+    direct.put("version", 2);
+    direct.put("soldDate", "2026-11-27");
+    saved(direct);
+    assertEquals(
+        directPlan.get("id"),
+        get("/api/calendar/facts/" + CalendarFacts.saleId(directId)).get("eventId"));
+  }
+
+  @Test
+  void calendarMoveIsAtomicUsesBudapestDayAndKeepsTheRecordedPlaces() throws Exception {
+    assertEquals(0, calendarPeriod("2026-11-29", "2026-11-30", legacyIds.get(2)).size());
+    var moving = draft();
+    String destination = createPlace();
+    moving.put("actionId", "MOVE");
+    moving.put("destination", destination);
+    String item = saved(moving).get("id").asText();
+    var plan = createCalendar(calendarDraft("MOVE", "2026-11-29", item));
+    String move = "/api/items/" + item + "/move?version=1";
+    race(() -> postUnchecked(move, null), () -> postUnchecked(move, null));
+    assertEquals(destination, get("/api/items/" + item).get("location_id").asText());
+    var listed = calendarPeriod("2026-11-29", "2026-11-30", item);
+    assertEquals(1, listed.size());
+    assertEquals(plan.get("id"), listed.get(0).get("id"));
+    var actual = listed.get(0).get("facts").get(0);
+    assertEquals("PLANNED", listed.get(0).get("status").asText());
+    assertEquals("2026-11-29", actual.get("date").asText());
+    assertEquals(legacyPlace, actual.get("originLocationId").asText());
+    assertEquals(destination, actual.get("destinationLocationId").asText());
+
+    var standalone = draft();
+    standalone.put("actionId", "MOVE");
+    standalone.put("destination", destination);
+    String another = saved(standalone).get("id").asText();
+    standalone.put("version", 1);
+    standalone.put("executeMove", true);
+    standalone.put("cover", UUID.randomUUID().toString());
+    assertStatus(422, save(standalone));
+    assertEquals(0, calendarPeriod("2026-11-29", "2026-11-30", another).size());
+    assertEquals(legacyPlace, get("/api/items/" + another).get("location_id").asText());
+    standalone.remove("cover");
+    String operation = UUID.randomUUID().toString();
+    assertStatus(200, saveWithOperation(standalone, operation));
+    assertStatus(200, saveWithOperation(standalone, operation));
+    var events = calendarPeriod("2026-11-29", "2026-11-30", another);
+    assertEquals(1, events.size());
+    assertEquals("INVENTORY", events.get(0).get("source").asText());
+    var fact = events.get(0).get("facts").get(0);
+    assertTrue(fact.get("eventId").isNull());
+    assertEquals(destination, fact.get("destinationLocationId").asText());
+    standalone.remove("executeMove");
+    standalone.remove("destination");
+    standalone.put("actionId", "KEEP");
+    standalone.put("version", 3);
+    saved(standalone);
+    assertEquals(fact, get("/api/calendar/facts/" + fact.get("id").asText()));
+  }
+
+  @Test
+  void calendarCanLinkAnAmbiguousMoveOnlyToAValidEvent() throws Exception {
+    var moving = draft();
+    moving.put("actionId", "MOVE");
+    moving.put("destination", createPlace());
+    String item = saved(moving).get("id").asText();
+    var first = createCalendar(calendarDraft("MOVE", "2026-11-29", item));
+    var second = createCalendar(calendarDraft("MOVE", "2026-11-30", item));
+    var wrongType = createCalendar(calendarDraft("SALE", "2026-11-29", item));
+    var wrongItem = createCalendar(calendarDraft("MOVE", "2026-11-29", null));
+    assertStatus(200, post("/api/items/" + item + "/move?version=1", null));
+
+    var listed = calendarPeriod("2026-11-29", "2026-11-30", item);
+    assertEquals(3, listed.size()); // Two plans of different types and the standalone move.
+    String factId = null;
+    for (var view : listed)
+      if (view.get("source").asText().equals("INVENTORY")) factId = view.get("id").asText();
+    assertNotNull(factId);
+    String path = "/api/calendar/facts/" + factId;
+    assertEquals(2, get(path + "/candidates").size());
+    assertStatus(422, request("PUT", path + "/assignment", assignment(wrongType)));
+    assertStatus(422, request("PUT", path + "/assignment", assignment(wrongItem)));
+    assertStatus(200, request("PUT", path + "/assignment", assignment(second)));
+    assertStatus(200, request("PUT", path + "/assignment", assignment(second)));
+    assertStatus(409, request("PUT", path + "/assignment", assignment(first)));
+    assertEquals(second.get("id"), get(path).get("eventId"));
+    assertTrue(containsId(calendarPeriod("2026-11-29", "2026-11-30", item), factId));
+    var planPath = "/api/calendar/" + second.get("id").asText();
+    var plan = get(planPath);
+    assertEquals("PLANNED", plan.get("status").asText());
+    assertEquals(1, plan.get("facts").size());
+
+    var complete =
+        json.convertValue(
+            plan, new tools.jackson.core.type.TypeReference<Map<String, Object>>() {});
+    complete
+        .keySet()
+        .retainAll(
+            Set.of(
+                "id",
+                "version",
+                "title",
+                "type",
+                "notes",
+                "locationId",
+                "plannedStart",
+                "plannedEnd",
+                "items"));
+    complete.put("status", "DONE");
+    complete.put("actualStart", "2026-11-29");
+    assertStatus(200, request("PUT", planPath, complete));
+    assertFalse(containsId(calendarPeriod("2026-11-29", "2026-11-30", item), factId));
+  }
+
+  private static Map<String, Object> assignment(JsonNode event) {
+    return Map.of(
+        "eventId",
+        event.get("id").asText(),
+        "eventVersion",
+        event.get("version").asLong(),
+        "factVersion",
+        0);
+  }
+
+  @Test
+  void itemLocationApprovalIsVersionedAtomicAndOnlyUpdatesTheAffectedLink() throws Exception {
+    var item = draft();
+    String id = saved(item).get("id").asText();
+    String other = saved(draft()).get("id").asText();
+    String newPlace = createPlace();
+    var open = calendarDraft("MOVE", "2026-12-02", id);
+    open.put(
+        "items",
+        List.of(
+            Map.of("itemId", id, "originLocationId", legacyPlace),
+            Map.of("itemId", other, "originLocationId", legacyPlace)));
+    open.put("locationId", legacyPlace);
+    var plan = createCalendar(open);
+    var otherPlan = createCalendar(calendarDraft("TRANSPORT", "2026-12-04", id));
+    var done = calendarDraft("OTHER", null, id);
+    done.put("status", "DONE");
+    done.put("actualStart", "2026-11-01");
+    done.put("items", List.of(Map.of("itemId", id, "originLocationId", legacyPlace)));
+    var historical = createCalendar(done);
+
+    item.put("version", 1);
+    item.put("location", newPlace);
+    String operation = UUID.randomUUID().toString();
+    var pending = saveWithOperation(item, operation);
+    assertStatus(409, pending);
+    var challenge = json.readTree(pending.body());
+    assertEquals("CALENDAR_LOCATION_APPROVAL", challenge.get("code").asText());
+    assertEquals(2, challenge.get("events").size());
+    assertEquals(legacyPlace, get("/api/items/" + id).get("location_id").asText());
+    String path = "/api/calendar/" + plan.get("id").asText();
+    assertEquals(plan, get(path));
+
+    open.put("version", plan.get("version").asLong());
+    open.put("title", "Átütemezett költözés");
+    assertStatus(200, request("PUT", path, open));
+    var stale = saveApproved(item, operation, challenge.get("approval"));
+    assertStatus(409, stale);
+    var updatedApproval = json.readTree(stale.body()).get("approval");
+    assertNotEquals(challenge.get("approval"), updatedApproval);
+    assertEquals(legacyPlace, get("/api/items/" + id).get("location_id").asText());
+
+    item.put("cover", UUID.randomUUID().toString());
+    assertStatus(422, saveApproved(item, operation, updatedApproval));
+    assertEquals(legacyPlace, get("/api/items/" + id).get("location_id").asText());
+    item.remove("cover");
+    assertStatus(200, saveApproved(item, operation, updatedApproval));
+    assertStatus(200, saveApproved(item, operation, updatedApproval));
+    assertEquals(2, get("/api/items/" + id).get("version").asLong());
+    var updated = get(path);
+    assertEquals(legacyPlace, updated.get("locationId").asText());
+    for (var link : updated.get("items"))
+      assertEquals(
+          link.get("itemId").asText().equals(id) ? newPlace : legacyPlace,
+          link.get("originLocationId").asText());
+    assertEquals(
+        newPlace,
+        get("/api/calendar/" + otherPlan.get("id").asText())
+            .get("items")
+            .get(0)
+            .get("originLocationId")
+            .asText());
+    assertEquals(historical, get("/api/calendar/" + historical.get("id").asText()));
+  }
+
+  static Map<String, Object> calendarDraft(String type, String date, String itemId) {
+    var draft = new LinkedHashMap<String, Object>();
+    draft.put("id", UUID.randomUUID().toString());
+    draft.put("title", "Esemény");
+    draft.put("type", type);
+    draft.put("status", "PLANNED");
+    draft.put("plannedStart", date);
+    if (itemId != null) draft.put("items", List.of(Map.of("itemId", itemId)));
+    return draft;
+  }
+
+  static JsonNode createCalendar(Map<String, Object> draft) throws Exception {
+    var saved = post("/api/calendar", draft);
+    assertStatus(201, saved);
+    return json.readTree(saved.body());
+  }
+
+  static JsonNode calendarPeriod(String from, String until, String item) throws Exception {
+    return get("/api/calendar?from=" + from + "&until=" + until + "&itemId=" + item);
+  }
+
   static int postUnchecked(String route, Object body) {
     try {
       return post(route, body).statusCode();
@@ -758,6 +1402,22 @@ class PersistenceIT {
 
   static HttpResponse<byte[]> saveWithOperation(
       Map<String, Object> draft, String operation, Upload... files) throws Exception {
+    return saveApproved(draft, operation, null, files);
+  }
+
+  static HttpResponse<byte[]> saveApproved(
+      Map<String, Object> draft, String operation, JsonNode approval, Upload... files)
+      throws Exception {
+    return saveWithUploads(draft, operation, approval, null, files);
+  }
+
+  static HttpResponse<byte[]> saveWithUploads(
+      Map<String, Object> draft,
+      String operation,
+      JsonNode approval,
+      List<String> uploadedPhotos,
+      Upload... files)
+      throws Exception {
     String boundary = UUID.randomUUID().toString();
     var body = new ByteArrayOutputStream();
     body.write(
@@ -766,6 +1426,22 @@ class PersistenceIT {
                 + "\r\nContent-Disposition: form-data; name=\"draft\"\r\nContent-Type: application/json\r\n\r\n")
             .getBytes(StandardCharsets.UTF_8));
     body.write(json.writeValueAsBytes(draft));
+    if (approval != null) {
+      body.write(
+          ("\r\n--"
+                  + boundary
+                  + "\r\nContent-Disposition: form-data; name=\"calendarApproval\"\r\nContent-Type: application/json\r\n\r\n")
+              .getBytes(StandardCharsets.UTF_8));
+      body.write(json.writeValueAsBytes(approval));
+    }
+    if (uploadedPhotos != null) {
+      body.write(
+          ("\r\n--"
+                  + boundary
+                  + "\r\nContent-Disposition: form-data; name=\"uploadedPhotos\"\r\nContent-Type: application/json\r\n\r\n")
+              .getBytes(StandardCharsets.UTF_8));
+      body.write(json.writeValueAsBytes(uploadedPhotos));
+    }
     for (var file : files) {
       body.write(
           ("\r\n--"
@@ -804,7 +1480,7 @@ class PersistenceIT {
     var builder =
         HttpRequest.newBuilder(URI.create(origin + route)).timeout(Duration.ofSeconds(15));
     if (body != null) builder.header("Content-Type", "application/json");
-    if (method.equals("POST"))
+    if (!method.equals("GET"))
       builder
           .header("X-Otthontar-Request", "1")
           .header(csrfHeader, csrfToken)
@@ -865,7 +1541,11 @@ class PersistenceIT {
       for (String table : List.of("location", "item", "photo", "item_action", "file_cleanup")) {
         try (var result = statement.executeQuery("show create table " + table)) {
           assertTrue(result.next());
-          schema.put(table, result.getString(2));
+          schema.put(
+              table,
+              result
+                  .getString(2)
+                  .replace(",\n  KEY `ix_item_sale_calendar` (`status`,`sold_date`)", ""));
         }
       }
     }

@@ -17,9 +17,13 @@ import org.springframework.web.server.ResponseStatusException;
 @Controller
 class Pages {
   private final long uploadLimitMiB;
+  private final long photoBatchLimitMiB;
 
-  Pages(@Value("${spring.servlet.multipart.max-request-size:200MB}") DataSize uploadLimit) {
+  Pages(
+      @Value("${spring.servlet.multipart.max-request-size:200MB}") DataSize uploadLimit,
+      @Value("${app.photos-max-batch-size}") DataSize photoBatchLimit) {
     uploadLimitMiB = uploadLimit.toMegabytes();
+    photoBatchLimitMiB = photoBatchLimit.toMegabytes();
   }
 
   @GetMapping("/")
@@ -32,9 +36,15 @@ class Pages {
     return "offline";
   }
 
+  @GetMapping("/leltar/naptar")
+  String calendar() {
+    return "calendar/index";
+  }
+
   @GetMapping({"/leltar", "/leltar/{page}"})
   String inventory(Model model) {
     model.addAttribute("uploadLimitMiB", uploadLimitMiB);
+    model.addAttribute("photoBatchLimitMiB", photoBatchLimitMiB);
     return "inventory/index";
   }
 }
@@ -47,12 +57,19 @@ public class Web {
 
   private final Actions actions;
   private final ItemSaves itemSaves;
+  private final PhotoUploads pendingUploads;
 
-  Web(Ledger ledger, Photos photos, Actions actions, ItemSaves itemSaves) {
+  Web(
+      Ledger ledger,
+      Photos photos,
+      Actions actions,
+      ItemSaves itemSaves,
+      PhotoUploads pendingUploads) {
     this.ledger = ledger;
     this.photos = photos;
     this.actions = actions;
     this.itemSaves = itemSaves;
+    this.pendingUploads = pendingUploads;
   }
 
   @GetMapping("/actions")
@@ -88,16 +105,35 @@ public class Web {
   @PostMapping(value = "/items", consumes = "multipart/form-data")
   Object save(
       @RequestPart Ledger.Draft draft,
+      @RequestPart(required = false) CalendarLocationChanges.Approval calendarApproval,
       @RequestPart(required = false) List<MultipartFile> files,
+      @RequestPart(required = false) List<UUID> uploadedPhotos,
       @RequestHeader(name = "X-Otthontar-Save-Id", required = false) UUID operation,
       @AuthenticationPrincipal AccountSecurity.LoginUser user) {
     var uploads = files == null ? List.<MultipartFile>of() : files;
+    if (uploadedPhotos != null) {
+      if (user == null) throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
+      Ledger.require(
+          operation != null && uploads.isEmpty(),
+          "A feltöltött képekhez új mentési azonosító szükséges.");
+      return itemSaves.saveStaged(user.id, operation, draft, uploadedPhotos, calendarApproval);
+    }
     if (operation != null) {
       if (user == null) throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
-      return itemSaves.save(user.id, operation, draft, uploads);
+      return itemSaves.save(user.id, operation, draft, uploads, calendarApproval);
     }
-    ledger.save(draft, uploads);
+    ledger.save(draft, uploads, calendarApproval);
     return ledger.item(draft.id());
+  }
+
+  @PutMapping(value = "/items/uploads/{id}", consumes = "multipart/form-data")
+  @ResponseStatus(HttpStatus.NO_CONTENT)
+  void stagePhoto(
+      @PathVariable UUID id,
+      @RequestPart MultipartFile file,
+      @AuthenticationPrincipal AccountSecurity.LoginUser user) {
+    if (user == null) throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
+    pendingUploads.stage(user.id, id, file);
   }
 
   @PostMapping("/items/{id}/sold")
@@ -118,6 +154,13 @@ public class Web {
         || !Files.exists(path)
         || !photos.exists(id.toString())) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
     return new FileSystemResource(path);
+  }
+
+  @ExceptionHandler(OptimisticLockingFailureException.class)
+  ProblemDetail staleCalendar() {
+    return ProblemDetail.forStatusAndDetail(
+        HttpStatus.CONFLICT,
+        "Az érintett naptáresemény időközben megváltozott. Ments újra a friss adatokkal.");
   }
 
   @ExceptionHandler(DataIntegrityViolationException.class)

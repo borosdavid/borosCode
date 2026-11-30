@@ -4,12 +4,14 @@ const assert = require('node:assert/strict');
 const http = require('node:http');
 const fs = require('node:fs/promises');
 const path = require('node:path');
+const {calendarFixture, checkCalendar} = require('./calendar.cjs');
+const calendar = calendarFixture();
 const root = path.resolve(__dirname,'../inventory/src/main/resources');
 const types = {'.js':'text/javascript','.css':'text/css','.html':'text/html','.webmanifest':'application/manifest+json','.png':'image/png'};
 let expiredSession = false, fixtureUser = 'account-1';
 let failSave = true, savedBody = '', savedHeader = '', nextWorker = false, failAsset = false;
 let dropSaveResponse = false, serverUnavailable = false, saveId;
-let blockItems, itemsUnavailable;
+let blockItems, itemsUnavailable, testLocationApproval, photoTransfer;
 const sampleItems = [
     {id:'fixture-1', name:'Állólámpa', place:'Lakás', location_id:'place-1', cover:'photo-1', status:'KEEP', action_id:'MOVE', destination_id:'place-2', version:1},
     {id:'fixture-2', name:'Szék a hosszú nevű tárgyak elrendezésének ellenőrzéséhez', place:'Raktár', location_id:'place-2', status:'LISTED', action_id:'SALE', version:1}
@@ -31,10 +33,10 @@ function changeFixtureItem(item, operation) {
 async function fixturePage(filename, prefix) {
     const read = name => fs.readFile(path.join(root, 'templates', name + '.html'), 'utf8');
     let html = await read(filename);
-    if (filename === 'inventory/index') {
+    if (filename === 'inventory/index' || filename === 'calendar/index') {
         const header = (await read('layout')).match(/<header[\s\S]+?<\/header>/)[0];
         html = html.replace(/<header th:replace="[^"]*"><\/header>/, header)
-            .replace(/th:attr="data-app-root=@\{\/\},data-upload-limit-mib=[^"]+"/, `data-app-root="${prefix}/" data-upload-limit-mib="200"`);
+            .replace(/th:attr="data-app-root=@\{\/\}(?:,data-upload-limit-mib=[^"]+)?"/, `data-app-root="${prefix}/" data-upload-limit-mib="200"`);
     }
     if (filename === 'login') html = html.replace(/<p[^>]*th:if="[^"]*"[^>]*>[^<]*<\/p>/g, '');
     return html.replace(/th:(src|href|action)="@\{([^}]+)\}"/g, (_, attribute, value) => `${attribute}="${prefix}${value}"`);
@@ -49,11 +51,32 @@ const server = http.createServer(async (req,res) => {
         res.setHeader('Cache-Control','no-store');
         if(route==='/auth/csrf') {res.setHeader('Content-Type','application/json');res.end(JSON.stringify({headerName:'X-CSRF-TOKEN',token:'fixture-token'}));return;}
         if(route==='/login'&&req.method==='POST') {expiredSession=false;res.writeHead(204);res.end();return;}
+        if (route === '/logout' && req.method === 'POST') {
+            expiredSession = true;
+            res.writeHead(302, {Location: prefix + '/login'});res.end();return;
+        }
         if(route.startsWith('/api/')) {
             if(expiredSession){res.writeHead(401,{'Content-Type':'application/json'});res.end(JSON.stringify({detail:'Jelentkezz be újra.'}));return;}
             if(route==='/api/session'){res.setHeader('Content-Type','application/json');res.end(JSON.stringify({id:fixtureUser,username:'alice',headerName:'X-CSRF-TOKEN',token:'fixture-token'}));return;}
+            if (route === '/api/calendar' || route.startsWith('/api/calendar/')) {
+                await calendar.handle(req, res, route, url.searchParams);
+                return;
+            }
 
             const transition = route.match(/^\/api\/items\/(fixture-\d+)\/(sold|move|trash|restore)$/);
+            if (req.method === 'PUT' && photoTransfer && route.startsWith('/api/items/uploads/')) {
+                let body = '';
+                for await (const chunk of req) body += chunk.toString('latin1');
+                assert.match(route, /[0-9a-f-]{36}$/);
+                assert.equal(req.headers['x-otthontar-user'], 'account-1');
+                assert.ok(body.includes('name="file"'));
+                photoTransfer.staged.push(route.split('/').at(-1));
+                if (photoTransfer.firstStaged) {
+                    photoTransfer.firstStaged();
+                    await photoTransfer.releaseFirst;
+                }
+                res.writeHead(204);res.end();return;
+            }
             if (req.method === 'POST' && transition) {
                 const item = fixtureItems.find(row => row.id === transition[1]);
                 req.resume();
@@ -65,7 +88,31 @@ const server = http.createServer(async (req,res) => {
                 saveId=req.headers['x-otthontar-save-id'];
                 assert.match(saveId,/^[a-f0-9-]{36}$/);
                 assert.equal(req.headers['x-csrf-token'],'fixture-token');assert.equal(req.headers['x-otthontar-user'],'account-1');
-                for await(const chunk of req) savedBody+=chunk.toString('latin1');
+                let body='';
+                for await(const chunk of req) body+=chunk.toString('latin1');
+                savedBody+=body;
+                if(photoTransfer) {
+                    assert.ok(body.includes('name="uploadedPhotos"'));
+                    assert.ok(!body.includes('name="files"'));
+                    assert.ok(photoTransfer.staged.every(id=>body.includes(id)));
+                    photoTransfer.final++;
+                    res.writeHead(200,{'Content-Type':'application/json'});res.end('{}');
+                    return;
+                }
+                if(testLocationApproval){
+                    if(!body.includes('name="calendarApproval"')){
+                        testLocationApproval.challenges++;
+                        res.writeHead(409,{'Content-Type':'application/problem+json'});
+                        res.end(JSON.stringify({code:'CALENDAR_LOCATION_APPROVAL',
+                            approval:{from:'place-1',to:'place-2',events:{'plan-1':2}},
+                            events:[{id:'plan-1',title:'Nyitott szállítás',date:'2026-11-28'}]}));
+                    }else{
+                        assert.ok(body.includes('"plan-1":2'));
+                        testLocationApproval.approved++;
+                        res.writeHead(200,{'Content-Type':'application/json'});res.end('{}');
+                    }
+                    return;
+                }
                 if(dropSaveResponse){req.socket.destroy();return;}
                 res.writeHead(failSave?413:200,{'Content-Type':'application/json'});
                 res.end(JSON.stringify(failSave?{detail:'Túl nagy kérés. A piszkozat megmarad.'}:{}));return;
@@ -94,8 +141,8 @@ const server = http.createServer(async (req,res) => {
             const data = lists[route] ?? [];
             res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify(data));return;
         }
-        if(route==='/leltar'||route.startsWith('/leltar/')||route==='/offline.html'||route==='/login') {
-            const template = {'/offline.html':'offline', '/login':'login'}[route] ?? 'inventory/index';
+        if(/^\/leltar(?:\/[^/]+)?$/.test(route)||route==='/offline.html'||route==='/login') {
+            const template = {'/offline.html':'offline', '/login':'login', '/leltar/naptar':'calendar/index'}[route] ?? 'inventory/index';
             const html = await fixturePage(template, prefix);
             res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});res.end(html);return;
         }
@@ -166,12 +213,112 @@ async function checkInstallHelp(browser, origin) {
     console.log(`OK: ${new URL(origin).pathname} install help only in iPhone Safari browser mode.`);
 }
 
+async function checkLocationApproval(browser, origin) {
+    const page = await browser.newPage({viewport:{width:390,height:844}, isMobile:true, hasTouch:true});
+    testLocationApproval = {challenges:0, approved:0};
+    try {
+        await page.goto(origin + '/leltar/fixture-1');
+        await page.locator('[name=location]').selectOption('place-2');
+        await page.locator('[name=actionId]').selectOption('KEEP');
+        await page.locator('[name=description]').fill('A szerkesztőben megmarad');
+        const save = page.getByRole('button',{name:'Mentés',exact:true}).first();
+        await save.click();
+        const dialog = page.getByRole('dialog',{name:'Helyváltoztatás jóváhagyása'});
+        await dialog.getByText('Lakás → Raktár').waitFor();
+        await dialog.getByText(/Nyitott szállítás/).waitFor();
+        await dialog.getByRole('button',{name:'Vissza a szerkesztéshez'}).click();
+        await dialog.waitFor({state:'hidden'});
+        assert.equal(await page.locator('[name=description]').inputValue(),'A szerkesztőben megmarad');
+        assert.equal(await page.locator('[name=location]').inputValue(),'place-2');
+        assert.equal(testLocationApproval.approved,0);
+        await save.click();
+        await dialog.getByRole('button',{name:'Jóváhagyás és mentés'}).click();
+        await page.waitForURL(origin + '/leltar');
+        assert.deepEqual(testLocationApproval,{challenges:2,approved:1});
+        console.log('OK: calendar location approval shows affected plans, preserves the draft when rejected and resubmits when accepted.');
+    } finally {
+        await page.close();
+        testLocationApproval = undefined;
+        savedBody = '';
+    }
+}
+
+async function checkLargeUpload(browser, origin) {
+    const page = await browser.newPage({viewport:{width:390,height:844}, isMobile:true, hasTouch:true});
+    photoTransfer = {staged:[], final:0};
+    try {
+        await page.goto(origin+'/leltar/uj');
+        await page.locator('[name=name]').fill('Nagy feltöltés');
+        await page.locator('[name=location]').selectOption('place-1');
+        await page.evaluate(()=>{
+            const network = new EventTarget();
+            network.type = 'cellular';
+            Object.defineProperty(navigator, 'connection', {configurable:true, value:network});
+            const original = OtthontarPhotos.prepare;
+            OtthontarPhotos.prepare = async input => {
+                const prepared = await original(input);
+                Object.defineProperty(prepared,'size',{value:35_000_000});
+                return prepared;
+            };
+        });
+        const files = ['a.jpg','b.jpg','c.jpg'].map(name=>({name,mimeType:'image/jpeg',
+            buffer:Buffer.from([255,216,255,217])}));
+        await page.locator('#picker').setInputFiles(files);
+        await page.waitForFunction(()=>document.querySelectorAll('#gallery figure').length===3 && !document.querySelector('#itemform').inert);
+        const save = page.getByRole('button',{name:'Mentés',exact:true}).first();
+        await save.click();
+        await page.locator('#message').filter({hasText:'100 MB feletti fotófeltöltéshez Wi-Fi kell'}).waitFor();
+        assert.deepEqual(photoTransfer,{staged:[],final:0});
+
+        let releaseFirst;
+        const firstStaged = new Promise(resolve=>{photoTransfer.firstStaged=resolve;});
+        photoTransfer.releaseFirst = new Promise(resolve=>{releaseFirst=resolve;});
+        await page.evaluate(()=>{navigator.connection.type='wifi';});
+        try {
+            await save.click();
+            await firstStaged;
+            await page.evaluate(()=>{
+                navigator.connection.type='cellular';
+                navigator.connection.dispatchEvent(new Event('change'));
+            });
+            await page.locator('#message').filter({hasText:'Megváltozott a kapcsolat'}).waitFor();
+            assert.equal(photoTransfer.staged.length,1);
+            assert.equal(photoTransfer.final,0);
+        } finally {
+            releaseFirst();
+            photoTransfer.firstStaged = undefined;
+        }
+
+        await page.evaluate(()=>{navigator.connection.type=undefined;});
+        await save.click();
+        const dialog=page.getByRole('dialog',{name:'Nagy feltöltés Wi-Fin'});
+        await dialog.getByRole('button',{name:'Mégse'}).click();
+        assert.equal(photoTransfer.staged.length,1);
+        assert.equal(photoTransfer.final,0);
+        assert.equal(await page.locator('#gallery figure').count(),3);
+        await save.click();
+        await dialog.getByRole('button',{name:/a mobiladat ki van kapcsolva/}).click();
+        await page.waitForURL(origin+'/leltar');
+        assert.equal(new Set(photoTransfer.staged).size,3);
+        assert.equal(photoTransfer.staged[0],photoTransfer.staged[1]);
+        assert.equal(photoTransfer.final,1);
+        console.log('OK: large photo upload blocks cellular, stops on a network change and resumes after explicit Wi-Fi confirmation.');
+    } finally {
+        await page.close();
+        photoTransfer=undefined;
+        savedBody='';
+    }
+}
+
 async function browserChecks(browser, base, prefix) {
     const origin = base + prefix;
     expiredSession = false; fixtureUser = 'account-1'; failSave = true; savedBody = ''; savedHeader = '';
     nextWorker = false; failAsset = false; dropSaveResponse = false; serverUnavailable = false; itemsUnavailable = false;
     fixtureItems = structuredClone(sampleItems);
+    await checkCalendar(browser, origin, calendar, value => { expiredSession = value; });
     await checkInstallHelp(browser, origin);
+    await checkLocationApproval(browser, origin);
+    await checkLargeUpload(browser, origin);
     const context=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,deviceScaleFactor:3, serviceWorkers:'allow'});
     const page=await context.newPage();
     const errors=[];page.on('pageerror',e=>errors.push(e.message));
@@ -295,15 +442,16 @@ async function browserChecks(browser, base, prefix) {
         await page.locator('.remove').last().click();
         // Validate exact byte limit and aggregate multipart overhead.
         const limits=await page.evaluate(async()=>{
-            const blob=new Blob([new Uint8Array(20*1024*1024+1)]);
+            const blob=new Blob([new Uint8Array(40*1024*1024+1)]);
             let large=false,total=false;
             try{await OtthontarPhotos.prepare(new File([blob],'large.jpg'));}catch{large=true;}
-            try{OtthontarPhotos.validateTotal(Array.from({length:10},()=>({size:20*1024*1024})));}catch{total=true;}
+            try{OtthontarPhotos.uploadPlan([{size:400*1024*1024+1}]);}catch{total=true;}
+            const threshold=[100_000_000,100_000_001].map(size=>OtthontarPhotos.uploadPlan([{size}]).wifiOnly);
             const jpeg=new File([new Uint8Array([255,216,255,217])],'old.jpeg',{type:'image/jpeg'});
             const prepared=await OtthontarPhotos.prepare(jpeg);
-            return {large,total,jpeg:Array.from(new Uint8Array(await prepared.arrayBuffer()))};
+            return {large,total,threshold,jpeg:Array.from(new Uint8Array(await prepared.arrayBuffer()))};
         });
-        assert.equal(limits.large,true);assert.equal(limits.total,true);assert.deepEqual(limits.jpeg,[255,216,255,217]);
+        assert.equal(limits.large,true);assert.equal(limits.total,true);assert.deepEqual(limits.threshold,[false,true]);assert.deepEqual(limits.jpeg,[255,216,255,217]);
         assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
         console.log('OK: mobile layout, manifest, photo conversion, JPEG preservation, HEIC failure and failed-save draft retention, upload limits.');
         expiredSession=true;
