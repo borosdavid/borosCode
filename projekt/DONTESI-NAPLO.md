@@ -25,6 +25,7 @@ Hiteles forrás: a `main` ág. A napló az elfogadott irányokat és a még eld�
 | D-017 | A naptár dátuma, tárgykapcsolata és kézi lezárása | Elfogadott követelmények | 2026-11-27 |
 | D-018 | Nagy fotófeltöltés Wi-Fi-n | Elfogadott követelmény, ellenőrizve a dev ágon | 2026-11-28 |
 | D-019 | Az aktuális naptár- és fotófeltöltési változat saját próbája a `dev` ágon | Elfogadott erre az átadásra | 2026-11-30 |
+| D-020 | Android Chrome-ban telepíthető közös Otthontár PWA | Elfogadott fejlesztési irány | 2026-11-30 |
 
 ## D-001 – Fejlesztési és tesztágak
 
@@ -265,3 +266,7 @@ A felhasználó a kézi megerősítést választotta a minden ismeretlen kapcsol
 ## D-019 – Saját próba a dev ágon
 
 A felhasználó az aktuális naptár- és fotófeltöltési változatot közvetlenül a [`dev` ágról](https://github.com/borosdavid/borosCode/commit/17099c03fdccc844f4f721bb61163f711fabfc6b) próbálja ki. Ehhez most külön `teszt` kiadás nem készül; a kézi elfogadás eredménye még nyitott. A felhasználó a jelenlegi egyfelhasználós használat miatt döntött így. A külön tesztkiadás akkor kerül elő ismét, amikor arra szükség lesz. A felhasználói próba és az éles adatbázis-migráció előtti mentési ellenőrzés továbbra is külön követhető.
+
+## D-020 – Közös Otthontár PWA Androidra
+
+Dávid jóváhagyta a meglévő PWA használatát Androidon. A korai online Chrome-próba elvégezhető a 02-es fázis előtt. Az iPhone és az Android ugyanazt az offline tárolást, szinkront és szerveroldali API-t használja. A teljes androidos eszközátadás a 04-es iPhone-átadás után következik. A közös megoldás kisebb párhuzamos fejlesztési és üzemeltetési munkával jár. Natív kliens és áruházi csomagolás akkor kerül elő újra, ha erre konkrét igény merül fel. [Android-roadmap](https://github.com/borosdavid/borosCode-knowledge/blob/main/projects/otthontar/roadmap/ANDROID.md)

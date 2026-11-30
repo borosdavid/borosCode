@@ -7,7 +7,7 @@
 
 A felhasználó az aktuális naptár- és fotófeltöltési változatot közvetlenül a [`dev` ágról](https://github.com/borosdavid/borosCode/commit/17099c03fdccc844f4f721bb61163f711fabfc6b) próbálja ki. Ehhez most külön `teszt` kiadás nem készül; a kézi elfogadás eredménye még nyitott.
 
-Androidra a meglévő közös PWA elsőként javasolt. A manifest önálló nézetet és telepítési ikonokat ad, a service worker regisztrációja HTTPS-en böngészőképességhez kötött. A valódi Android Chrome-telepítést, a bejelentkezést, a kamera és a képgaléria használatát, illetve a nagy feltöltés Wi-Fi-feltételét még ellenőrizni kell. A 02–03 közös offline és szinkronfejlesztésére építhet az Android is. A teljes Android-átadás továbbra is az iPhone-fázisok után tervezett. [Chrome androidos telepítés](https://support.google.com/chrome/answer/9658361?co=GENIE.Platform%3DAndroid&hl=hu)
+Dávid jóváhagyta a közös PWA-t Androidra. A jelenlegi online alkalmazás rövid Android Chrome-próbát kap, a 02–03 offline fejlesztése közös iPhone-on és Androidon. A teljes Android-eszközátadás a 04-es iPhone-átadás után következik. A valódi készülékes Android-próba és az offline fejlesztés hátravan. [Android-roadmap](https://github.com/borosdavid/borosCode-knowledge/blob/main/projects/otthontar/roadmap/ANDROID.md).
 
 ## Otthontár nagy fotófeltöltés – 2026-11-28
 
