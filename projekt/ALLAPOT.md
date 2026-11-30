@@ -2,6 +2,10 @@
 
 **Frissítve:** 2026-11-30. Ez a `main` ágon karbantartott állapotfelvétel, nem élő szervermonitor és nem a `main` kódjának funkciólistája.
 
+## Otthontár többtárgyas költözéstervezés – 2026-11-30
+
+Dávid megerősítette, hogy elsőként a leltárból indítható, több tárgyat kezelő költözéstervezés adná a nagyobb előnyt. A kijelölés, a célhely, a meglévő tervek, az ütközések és a dátum nélküli mentés viselkedése egyeztetés alatt áll. A fejlesztéshez később készül prompt az elfogadott válaszok alapján. [Egyeztetési kérdések](https://github.com/borosdavid/borosCode-knowledge/blob/main/projects/otthontar/roadmap/KOLTOZESI-NAPTAR.md#több-tárgy-kijelölése-a-leltárból)
+
 ## Otthontár naptár 500-as hiba – 2026-11-30
 
 Dávid 500-as hibát jelzett a naptárban. A korábbi lekérdezés hibáját izolált MySQL 9.7.4-en reprodukáltuk. A MySQL 9.6-tól az MD5 SQL-függvény külön komponenshez került. A javítás az eladások stabil azonosítóit a meglévő Java-kóddal számítja, az adatbázis-séma és a már kiosztott azonosítók változatlanok. A helyi Maven-futtatás 23 egységtesztet és 30 MySQL 9.7.4 integrációs tesztet teljesített. A GitHubon a MySQL 8.4.8 és 9.7.4 Java/MySQL integrációs lépései, valamint a Chromium- és Edge-próbák sikeresek. A javított verzió Ubuntu-telepítése és a felhasználói visszaellenőrzés hátravan. [Dev-javítás](https://github.com/borosdavid/borosCode/commit/0d8e9feb25e9d06113e383f552ea601975c05104) · [GitHub Actions](https://github.com/borosdavid/borosCode/actions/runs/46373156379) · [MySQL 9.6 kiadási jegyzetek](https://dev.mysql.com/doc/relnotes/mysql/9.7/en/news-9-6-0.html)

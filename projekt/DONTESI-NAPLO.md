@@ -26,6 +26,7 @@ Hiteles forrás: a `main` ág. A napló az elfogadott irányokat és a még eld�
 | D-018 | Nagy fotófeltöltés Wi-Fi-n | Elfogadott követelmény, ellenőrizve a dev ágon | 2026-11-28 |
 | D-019 | Az aktuális naptár- és fotófeltöltési változat saját próbája a `dev` ágon | Elfogadott erre az átadásra | 2026-11-30 |
 | D-020 | Android Chrome-ban telepíthető közös Otthontár PWA | Elfogadott fejlesztési irány | 2026-11-30 |
+| D-021 | Első naptári használhatósági fejlesztés a leltárból indított többtárgyas költözés | Elfogadott prioritás, részletek egyeztetés alatt | 2026-11-30 |
 
 ## D-001 – Fejlesztési és tesztágak
 
@@ -270,3 +271,7 @@ A felhasználó az aktuális naptár- és fotófeltöltési változatot közvetl
 ## D-020 – Közös Otthontár PWA Androidra
 
 Dávid jóváhagyta a meglévő PWA használatát Androidon. A korai online Chrome-próba elvégezhető a 02-es fázis előtt. Az iPhone és az Android ugyanazt az offline tárolást, szinkront és szerveroldali API-t használja. A teljes androidos eszközátadás a 04-es iPhone-átadás után következik. A közös megoldás kisebb párhuzamos fejlesztési és üzemeltetési munkával jár. Natív kliens és áruházi csomagolás akkor kerül elő újra, ha erre konkrét igény merül fel. [Android-roadmap](https://github.com/borosdavid/borosCode-knowledge/blob/main/projects/otthontar/roadmap/ANDROID.md)
+
+## D-021 – Több tárgyból összeállított költözés a leltárból
+
+Dávid megerősítette, hogy elsőként a leltárból indítható, több tárgyat kezelő költözéstervezés adná a nagyobb előnyt. A kijelölés, a célhely, a meglévő tervek, az ütközések és a dátum nélküli mentés viselkedése egyeztetés alatt áll. A fejlesztéshez később készül prompt az elfogadott válaszok alapján. A Következő teendők nézet későbbi felvetésként szerepel. [Egyeztetési kérdések](https://github.com/borosdavid/borosCode-knowledge/blob/main/projects/otthontar/roadmap/KOLTOZESI-NAPTAR.md#több-tárgy-kijelölése-a-leltárból)
