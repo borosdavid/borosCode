@@ -10,12 +10,16 @@ permissions:
 
 jobs:
   java-mysql:
-    name: Java, MySQL and first-account smoke test
+    name: Java, MySQL ${{ matrix.mysql }} and first-account smoke test
+    strategy:
+      fail-fast: false
+      matrix:
+        mysql: ['8.4.8', '9.7.4']
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     services:
       mysql:
-        image: mysql:8.4.8
+        image: mysql:${{ matrix.mysql }}
         env:
           MYSQL_ROOT_PASSWORD: ci-mysql-fixture
           MYSQL_ROOT_HOST: '%'
