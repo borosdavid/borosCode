@@ -2,6 +2,10 @@
 
 **Frissítve:** 2026-11-30. Ez a `main` ágon karbantartott állapotfelvétel, nem élő szervermonitor és nem a `main` kódjának funkciólistája.
 
+## Otthontár architektúrafelmérés – 2026-11-30
+
+Elkészült az Otthontár teljes technológiai és architektúrafelmérése, a nyilvános weboldal és a tudástár kapcsolódó részeivel. A kiindulópont a [dev kód](https://github.com/borosdavid/borosCode/commit/0d8e9feb25e9d06113e383f552ea601975c05104). Helyben 23 Java-egységteszt és 30 MySQL 9.7.4 integrációs teszt, 8 website Worker-teszt és az Ubuntu backup fixture sikeres. A kapcsolódó dev GitHub-futás mind a 6 ellenőrzése sikeres. Az üzemelő Ubuntu, a Cloudflare és a valódi telefonok közvetlen ellenőrzése hátravan. A következő javasolt kódlépés a két jelenlegi tényleges költöztetési út közös műveletének leválasztása. A későbbi refaktort a felmérés javaslatként rögzíti. [Tanulmány](https://github.com/borosdavid/borosCode-knowledge/blob/main/projects/otthontar/roadmap/ARCHITEKTURA-TANULMANY-2026-11-30.md)
+
 ## Otthontár többtárgyas költözéstervezés – 2026-11-30
 
 Dávid megerősítette a többtárgyas leltári költözés szabályait. A külön kiindulási címek külön költözések, a dátum nélküli piszkozat a két nézetből érhető el, a végrehajtás külön indul, a hátralévő tárgyak a terven belül ütemezhetők át, és lezárt tervhez is hozzáadható tétel. Az eladási terv tárgyankénti figyelmeztetés, azonos költöztetési folyamattal. Elkészült a feladatprompt, a megvalósítás tervezett. [Feladatprompt](https://github.com/borosdavid/borosCode-knowledge/blob/main/projects/otthontar/prompts/LELTAR-TOMEGES-KOLTOZESTERVEZES.md)
