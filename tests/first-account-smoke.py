@@ -215,6 +215,7 @@ def main():
             with service(INVENTORY, port, directory, web_env) as origin:
                 client = build_opener(ProxyHandler({}), HTTPCookieProcessor(CookieJar()))
                 request(client, origin, "/api/items", expected=401)
+                request(client, origin, "/api/offline/v1/snapshot", expected=401)
                 login_page = request(client, origin, "/leltar").decode()
                 check(f'action="{context_path}/login"' in login_page, "The login form left the app path.")
                 headers = login(client, origin, username, password)
@@ -238,11 +239,22 @@ def main():
                 check(move_asset and b"saveGroups" in request(client, origin, move_asset.group(1)),
                       "The versioned move planner could not be reached.")
                 print("OK: calendar page and content-versioned assets under the application path")
-                check(f'href="{context_path}/leltar"' in request(client, origin, "/offline.html").decode(),
-                      "The offline page left the app path.")
+                offline_page = request(client, origin, "/offline.html").decode()
+                check(f'href="{context_path}/leltar"' in offline_page, "The offline page left the app path.")
+                offline_asset = re.search(r'"' + re.escape(context_path) +
+                                          r'(/offline-inventory-[0-9a-f]{32}\.js)"', offline_page)
+                check(offline_asset and b"OfflineInventoryStore" in
+                      request(build_opener(ProxyHandler({})), origin, offline_asset.group(1)),
+                      "The offline fallback cannot load its content-versioned public script.")
                 manifest = json.loads(request(client, origin, "/manifest.webmanifest"))
                 check(manifest["start_url"] == "./leltar", "The manifest start URL left the app path.")
+                empty = json.loads(request(client, origin, "/api/offline/v1/snapshot", headers=headers))
                 item_id, photo_id = save_fixture(client, origin, headers)
+                updated = json.loads(request(client, origin, "/api/offline/v1/changes?after=" + empty["cursor"],
+                                             headers=headers))
+                item = next((row for row in updated["items"] if row["id"] == item_id), None)
+                check(item and item["photos"][0]["id"] == photo_id,
+                      "The offline change did not include the new item and its preview ID.")
                 check(request(client, origin, f"/api/photos/{photo_id}/small").startswith(b"\xff\xd8"),
                       "Imaging did not produce a JPEG preview.")
             with service(INVENTORY, port, directory, web_env) as origin:

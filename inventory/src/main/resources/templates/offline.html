@@ -4,17 +4,58 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="theme-color" content="#183d33">
-    <title>Offline · Otthontár</title>
+    <title>Offline leltár · Otthontár</title>
     <link rel="stylesheet" th:href="@{/inventory.css}">
+    <link rel="stylesheet" th:href="@{/offline-inventory.css}">
     <link rel="manifest" th:href="@{/manifest.webmanifest}">
+    <script defer th:src="@{/offline-store.js}"></script>
+    <script defer th:src="@{/offline-inventory.js}"></script>
 </head>
-<body class="entry-page">
-<main class="entry-panel">
+<body class="entry-page offline-page" th:attr="data-app-root=@{/}">
+<main class="entry-panel offline-panel" id="offline-inventory">
     <div class="brand"><img th:src="@{/icons/icon-192.png}" width="44" height="44" alt=""> Otthontár</div>
-    <h1>A szerver nem érhető el</h1>
-    <p class="entry-intro">A leltár megtekintéséhez és a mentéshez szerverkapcsolat szükséges.</p>
-    <a class="button" th:href="@{/leltar}">Újrapróbálás</a>
-    <p class="form-hint">Ha egy másik lapon megnyitottál egy adatlapot, hagyd nyitva, amíg el tudod menteni.</p>
+    <h1>Offline leltár</h1>
+    <p id="offline-status" role="status">A helyi leltár ellenőrzése…</p>
+    <p id="offline-notice" role="status" class="notice" hidden></p>
+    <progress aria-label="Offline letöltés" hidden></progress>
+    <div class="actions">
+        <a class="button" th:href="@{/leltar}">Vissza az online leltárhoz</a>
+        <a class="button" th:href="@{/login}">Bejelentkezés</a>
+    </div>
+    <section id="offline-controls" hidden>
+        <p>Az offline másolat ezen az eszközön tárolja a leltárt és a kis képeket. Csak saját vagy megbízható eszközön töltsd le.</p>
+        <div class="actions">
+            <button class="primary" id="offline-sync" type="button" disabled>Offline másolat frissítése</button>
+            <button id="offline-pause" type="button" hidden>Szünet</button>
+            <button id="offline-rebuild" type="button" hidden>Teljes újraletöltés</button>
+            <button id="offline-clear" type="button">Helyi másolat törlése</button>
+        </div>
+        <p id="offline-storage" class="form-hint"></p>
+    </section>
+    <section id="offline-browser" hidden>
+        <div class="offline-filters">
+            <label>Keresés<input id="offline-search" type="search"></label>
+            <label>Nézet<select id="offline-view">
+                <option value="items">Tárgyak</option><option value="sale">Eladás</option>
+                <option value="move">Költöztetés</option><option value="trash">Lomtár</option>
+            </select></label>
+            <label>Helyszín<select id="offline-location"><option value="">Minden helyszín</option></select></label>
+        </div>
+        <ul id="offline-list" class="offline-list"></ul>
+        <div class="actions">
+            <button id="offline-prev" type="button">Előző oldal</button>
+            <span id="offline-count" role="status"></span>
+            <button id="offline-next" type="button">Következő oldal</button>
+        </div>
+    </section>
+    <dialog aria-labelledby="offline-detail-title">
+        <form method="dialog"><button>Bezárás</button></form>
+        <h2 id="offline-detail-title"></h2>
+        <dl id="offline-detail-facts"></dl>
+        <p id="offline-detail-description"></p>
+        <div id="offline-gallery"></div>
+    </dialog>
+    <noscript>Az offline leltárhoz JavaScript szükséges.</noscript>
 </main>
 </body>
 </html>

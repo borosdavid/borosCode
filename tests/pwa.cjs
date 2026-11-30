@@ -6,6 +6,8 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const {calendarFixture, checkCalendar} = require('./calendar.cjs');
 const calendar = calendarFixture();
+const {offlineFixture, checkOffline} = require('./offline-inventory.cjs');
+const offline = offlineFixture();
 const {checkMovePlans} = require('./move-plans.cjs');
 const root = path.resolve(__dirname,'../inventory/src/main/resources');
 const types = {'.js':'text/javascript','.css':'text/css','.html':'text/html','.webmanifest':'application/manifest+json','.png':'image/png'};
@@ -39,6 +41,7 @@ async function fixturePage(filename, prefix) {
         html = html.replace(/<header th:replace="[^"]*"><\/header>/, header)
             .replace(/th:attr="data-app-root=@\{\/\}(?:,data-upload-limit-mib=[^"]+)?"/, `data-app-root="${prefix}/" data-upload-limit-mib="200"`);
     }
+    html = html.replace('th:attr="data-app-root=@{/}"', `data-app-root="${prefix}/"`);
     if (filename === 'login') html = html.replace(/<p[^>]*th:if="[^"]*"[^>]*>[^<]*<\/p>/g, '');
     return html.replace(/th:(src|href|action)="@\{([^}]+)\}"/g, (_, attribute, value) => `${attribute}="${prefix}${value}"`);
 }
@@ -59,6 +62,7 @@ const server = http.createServer(async (req,res) => {
         if(route.startsWith('/api/')) {
             if(expiredSession){res.writeHead(401,{'Content-Type':'application/json'});res.end(JSON.stringify({detail:'Jelentkezz be újra.'}));return;}
             if(route==='/api/session'){res.setHeader('Content-Type','application/json');res.end(JSON.stringify({id:fixtureUser,username:'alice',headerName:'X-CSRF-TOKEN',token:'fixture-token'}));return;}
+            if (offline.handle(req, res, route, url.searchParams)) return;
             if (route === '/api/calendar' || route.startsWith('/api/calendar/')) {
                 await calendar.handle(req, res, route, url.searchParams);
                 return;
@@ -143,7 +147,7 @@ const server = http.createServer(async (req,res) => {
             res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify(data));return;
         }
         if(/^\/leltar(?:\/[^/]+)?$/.test(route)||route==='/offline.html'||route==='/login') {
-            const template = {'/offline.html':'offline', '/login':'login', '/leltar/naptar':'calendar/index', '/leltar/koltozesi-tervek':'calendar/move-plans'}[route] ?? 'inventory/index';
+            const template = {'/offline.html':'offline', '/leltar/offline':'offline', '/login':'login', '/leltar/naptar':'calendar/index', '/leltar/koltozesi-tervek':'calendar/move-plans'}[route] ?? 'inventory/index';
             const html = await fixturePage(template, prefix);
             res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});res.end(html);return;
         }
@@ -533,7 +537,7 @@ async function browserChecks(browser, base, prefix) {
         // Fail the actual HTTP connection, including fetches made by the service worker.
         serverUnavailable=true;
         await fresh.goto(origin+'/leltar/some-item');
-        await fresh.getByRole('heading',{name:'A szerver nem érhető el'}).waitFor();
+        await fresh.getByRole('heading',{name:'Offline leltár'}).waitFor();
         assert.equal(await fresh.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
         assert.equal(await fresh.evaluate(url=>fetch(url).then(()=>true,()=>false),origin+'/api/items'),false);
         assert.ok(await fresh.locator('.entry-panel').evaluate(el=>getComputedStyle(el).borderRadius!=='0px'));
@@ -551,5 +555,9 @@ async function browserChecks(browser, base, prefix) {
     try {
         await browserChecks(browser, origin, '');
         await browserChecks(browser, origin, '/otthontar');
+        serverUnavailable = false; expiredSession = false; nextWorker = false;
+        await checkOffline(browser, origin, offline);
+        expiredSession = false;
+        await checkOffline(browser, origin + '/otthontar', offline);
     } finally { await browser.close(); await new Promise(resolve=>server.close(resolve)); }
 })().catch(error=>{console.error(error);process.exitCode=1;server.close();});

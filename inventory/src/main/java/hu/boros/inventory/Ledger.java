@@ -46,6 +46,7 @@ public class Ledger {
   private final CalendarFacts facts;
   private final CalendarLocationChanges locationChanges;
   private final ItemMoves moves;
+  private final OfflineChanges offline;
 
   Ledger(
       EntityManager entities,
@@ -57,7 +58,8 @@ public class Ledger {
       Photos photos,
       CalendarFacts facts,
       CalendarLocationChanges locationChanges,
-      ItemMoves moves) {
+      ItemMoves moves,
+      OfflineChanges offline) {
     this.entities = entities;
     this.locations = locations;
     this.items = items;
@@ -68,6 +70,7 @@ public class Ledger {
     this.facts = facts;
     this.locationChanges = locationChanges;
     this.moves = moves;
+    this.offline = offline;
   }
 
   static void require(boolean ok, String message) {
@@ -96,6 +99,7 @@ public class Ledger {
       entities.persist(new LocationEntity(UUID.randomUUID().toString(), p.name().strip()));
       locations.flush();
     } else changed(locations.rename(p.id().toString(), p.name().strip()));
+    offline.catalog();
   }
 
   @Transactional(readOnly = true)
@@ -137,6 +141,7 @@ public class Ledger {
     var current = lockItem(key, sale.version());
     changed(items.completeSale(key, sale.version(), sale.actual(), sale.soldDate()));
     facts.recordSale(key, !current.status.equals("SOLD") || current.soldDate == null);
+    offline.item(key);
   }
 
   static void validate(Draft d) {
@@ -260,6 +265,7 @@ public class Ledger {
           new CompletedMove(id, d.location().toString(), d.destination().toString()),
           d.version() + 1);
     items.updateCover(id, cover);
+    offline.item(id);
   }
 
   private ItemEntity lockItem(String id, long version) {
@@ -285,5 +291,6 @@ public class Ledger {
       boolean trash = action.equals("trash");
       changed(items.setTrashed(key, version, trash));
     }
+    offline.item(key);
   }
 }

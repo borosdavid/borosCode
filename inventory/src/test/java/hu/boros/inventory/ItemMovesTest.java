@@ -11,7 +11,7 @@ import org.springframework.web.server.ResponseStatusException;
 class ItemMovesTest {
   private final ItemRepository items = mock(ItemRepository.class);
   private final MoveRecorder recorder = mock(MoveRecorder.class);
-  private final ItemMoves moves = new ItemMoves(items, recorder);
+  private final ItemMoves moves = new ItemMoves(items, recorder, mock(OfflineChanges.class));
   private final CompletedMove move = new CompletedMove("item", "origin", "destination");
 
   @Test

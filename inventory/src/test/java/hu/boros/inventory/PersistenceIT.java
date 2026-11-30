@@ -1564,6 +1564,106 @@ class PersistenceIT {
     assertEquals(sale, get("/api/calendar/" + sale.get("id").asText()));
   }
 
+  @Test
+  void offlineSnapshotSpansLegacyItemsPhotoPagesTrashAndVersionedChanges() throws Exception {
+    var row = draft();
+    var created = saved(row, new Upload("egy.jpg", jpeg), new Upload("kettő.jpg", jpeg));
+    var hidden = saved(draft());
+    String id = created.get("id").asText();
+    String hiddenId = hidden.get("id").asText();
+    var ledger = context.getBean(Ledger.class);
+    ledger.transition(UUID.fromString(hiddenId), hidden.get("version").asLong(), "trash");
+    var initial = offline("/snapshot?limit=1");
+    assertEquals(1, initial.get("format").asInt());
+    String cursor = initial.get("cursor").asText();
+    var all = new HashMap<String, JsonNode>();
+    for (var page = initial; ; ) {
+      assertEquals(cursor, page.get("cursor").asText());
+      for (var item : page.get("items")) assertNull(all.put(item.get("id").asText(), item));
+      if (page.get("next").isNull()) break;
+      page = offline("/snapshot?limit=4&at=" + cursor + "&after=" + page.get("next").asText());
+    }
+    assertEquals(initial.get("total").asInt(), all.size());
+    assertTrue(all.get(hiddenId).get("trashed").asBoolean());
+    assertEquals(created.get("photos"), all.get(id).get("photos"));
+    assertEquals(created.get("cover"), all.get(id).get("cover"));
+    assertTrue(containsId(initial.get("places"), legacyPlace));
+    assertTrue(containsId(initial.get("actions"), "MOVE"));
+    assertTrue(all.keySet().containsAll(legacyIds));
+
+    ledger.transition(UUID.fromString(hiddenId), hidden.get("version").asLong() + 1, "purge");
+    row.put("version", created.get("version").asLong());
+    var edited = saved(row, new Upload("három.jpg", jpeg));
+    var first = offline("/changes?limit=1&after=" + cursor);
+    assertEquals(hiddenId, first.get("deleted").get(0).asText());
+    var second = offline("/changes?limit=1&at=" + first.get("cursor").asText()
+        + "&after=" + first.get("next").asText());
+    assertEquals(edited.get("photos"), second.get("items").get(0).get("photos"));
+    assertTrue(second.get("next").isNull());
+    assertStatus(409, offlineResponse("/snapshot?limit=1&at=" + cursor + "&after=" + id, accountId));
+    assertStatus(410, offlineResponse("/changes?after=0:" + UUID.randomUUID(), accountId));
+    assertStatus(403, offlineResponse("/snapshot", UUID.randomUUID().toString()));
+    assertStatus(401, HttpClient.newHttpClient().send(
+        HttpRequest.newBuilder(URI.create(origin + "/api/offline/v1/snapshot"))
+            .header("X-Otthontar-User", accountId).GET().build(),
+        HttpResponse.BodyHandlers.ofByteArray()));
+  }
+
+  @Test
+  void offlineCursorIncludesLaterCommitFirstAndIgnoresRollback() throws Exception {
+    var rowA = saved(draft());
+    var rowB = saved(draft());
+    var rowRollback = saved(draft());
+    var firstId = UUID.fromString(rowA.get("id").asText());
+    var secondId = UUID.fromString(rowB.get("id").asText());
+    var abortedId = UUID.fromString(rowRollback.get("id").asText());
+    String initial = offline("/snapshot?limit=1").get("cursor").asText();
+    var ledger = context.getBean(Ledger.class);
+    var transactions = new TransactionTemplate(context.getBean(PlatformTransactionManager.class));
+    var staged = new CountDownLatch(1);
+    var release = new CountDownLatch(1);
+    try (var pool = Executors.newFixedThreadPool(2)) {
+      var delayed = pool.submit(() -> transactions.executeWithoutResult(tx -> {
+        ledger.transition(firstId, rowA.get("version").asLong(), "trash");
+        staged.countDown();
+        await(release);
+      }));
+      try {
+        await(staged);
+        var early = pool.submit(() -> ledger.transition(secondId, rowB.get("version").asLong(), "trash"));
+        early.get(8, TimeUnit.SECONDS);
+        var middle = offline("/changes?after=" + initial);
+        assertEquals(1, middle.get("items").size());
+        assertEquals(secondId.toString(), middle.get("items").get(0).get("id").asText());
+        transactions.executeWithoutResult(tx -> {
+          ledger.transition(abortedId, rowRollback.get("version").asLong(), "trash");
+          tx.setRollbackOnly();
+        });
+        assertEquals(middle.get("cursor"), offline("/snapshot?limit=1").get("cursor"));
+        release.countDown();
+        delayed.get(8, TimeUnit.SECONDS);
+        var last = offline("/changes?after=" + middle.get("cursor").asText());
+        assertEquals(1, last.get("items").size());
+        assertEquals(firstId.toString(), last.get("items").get(0).get("id").asText());
+        assertTrue(last.get("items").get(0).get("trashed").asBoolean());
+      } finally {
+        release.countDown();
+      }
+    }
+  }
+
+  private static JsonNode offline(String route) throws Exception {
+    var response = offlineResponse(route, accountId);
+    assertStatus(200, response);
+    assertTrue(response.headers().firstValue("Cache-Control").orElse("").contains("no-store"));
+    return json.readTree(response.body());
+  }
+
+  private static HttpResponse<byte[]> offlineResponse(String route, String account) throws Exception {
+    return http.send(HttpRequest.newBuilder(URI.create(origin + "/api/offline/v1" + route))
+        .header("X-Otthontar-User", account).GET().build(), HttpResponse.BodyHandlers.ofByteArray());
+  }
+
   private static Map<String, Object> moveItem(String origin) throws Exception {
     var item = draft();
     item.put("location", origin);

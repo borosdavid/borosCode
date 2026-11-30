@@ -10,10 +10,12 @@ import org.springframework.transaction.annotation.Transactional;
 class ItemMoves {
   private final ItemRepository items;
   private final MoveRecorder recorder;
+  private final OfflineChanges offline;
 
-  ItemMoves(ItemRepository items, MoveRecorder recorder) {
+  ItemMoves(ItemRepository items, MoveRecorder recorder, OfflineChanges offline) {
     this.items = items;
     this.recorder = recorder;
+    this.offline = offline;
   }
 
   @Transactional(propagation = Propagation.MANDATORY)
@@ -24,5 +26,6 @@ class ItemMoves {
             : items.completePlannedMove(move.itemId(), version, move.origin(), move.destination());
     Ledger.changed(changed);
     recorder.record(move);
+    offline.item(move.itemId());
   }
 }

@@ -4,6 +4,13 @@ window.AccountAuth = (() => {
     const appRoot = document.body.dataset.appRoot || '/';
     const url = path => appRoot + path;
     let account = null;
+    const offlineOwner = 'otthontar-offline-owner:' + appRoot;
+    function lockOffline(unlessOwner) {
+        try {
+            if (localStorage.getItem(offlineOwner) !== unlessOwner) localStorage.removeItem(offlineOwner);
+        } catch {}
+    }
+    document.querySelector('#logout-form')?.addEventListener('submit', () => lockOffline());
     const dialog = document.createElement('dialog');
     dialog.setAttribute('aria-labelledby', 'reauth-title');
     dialog.innerHTML = '<form><h2 id="reauth-title">Újbóli bejelentkezés</h2>' +
@@ -32,6 +39,7 @@ window.AccountAuth = (() => {
     }
     async function init() {
         const current = await session();
+        lockOffline(current.id);
         if (account && current.id !== account.id) throw new Error('Másik fiók van bejelentkezve. A piszkozatot nem töltjük fel.');
         account = current;
         return account;

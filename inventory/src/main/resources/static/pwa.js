@@ -6,7 +6,7 @@
     const note = document.querySelector('#pwa-update');
     const connectivity = () => {
         status.hidden = navigator.onLine;
-        status.textContent = navigator.onLine ? '' : 'Nincs hálózat. A piszkozatot hagyd nyitva, amíg újra elérhető a szerver.';
+        status.textContent = navigator.onLine ? '' : 'Nincs hálózat. A letöltött másolat az Offline leltár menüpontban nyitható meg.';
     };
     connectivity();
     window.addEventListener('online', connectivity);

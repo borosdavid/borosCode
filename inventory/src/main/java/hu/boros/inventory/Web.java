@@ -31,7 +31,7 @@ class Pages {
     return "redirect:/leltar";
   }
 
-  @GetMapping("/offline.html")
+  @GetMapping({"/offline.html", "/leltar/offline"})
   String offline() {
     return "offline";
   }

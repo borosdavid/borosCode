@@ -31,7 +31,7 @@ public class AccountSecurity {
   // Keep the allowlist restricted to known static file stems and 32-hex fingerprints.
   private static final Pattern PUBLIC_VERSIONED_ASSET =
       Pattern.compile(
-          "^/(?:inventory-[0-9a-f]{32}\\.(?:css|js)|(?:auth|photo-input|pwa|sw)-[0-9a-f]{32}\\.js|manifest-[0-9a-f]{32}\\.webmanifest)$");
+          "^/(?:inventory-[0-9a-f]{32}\\.(?:css|js)|(?:auth|photo-input|pwa|sw)-[0-9a-f]{32}\\.js|(?:offline-store|offline-inventory)-[0-9a-f]{32}\\.js|offline-inventory-[0-9a-f]{32}\\.css|manifest-[0-9a-f]{32}\\.webmanifest)$");
 
   static boolean publicVersionedAsset(HttpServletRequest request) {
     return Set.of("GET", "HEAD").contains(request.getMethod())
@@ -70,6 +70,9 @@ public class AccountSecurity {
                         "/auth/csrf",
                         "/error",
                         "/offline.html",
+                        "/offline-store.js",
+                        "/offline-inventory.js",
+                        "/offline-inventory.css",
                         "/inventory.css",
                         "/inventory.js",
                         "/auth.js",
