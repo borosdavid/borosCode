@@ -2,6 +2,10 @@
 
 **Frissítve:** 2026-11-30. Ez a `main` ágon karbantartott állapotfelvétel, nem élő szervermonitor és nem a `main` kódjának funkciólistája.
 
+## BorosCode teljes projekt verzióleltár és frissítés – 2026-11-30
+
+Az Otthontár, a website és az üzemeltetés kiinduló verziói és frissítési jelöltjei rögzítve. Az A és B mellett indulhat az eszközök és a CI ellenőrzése. B után a Spring Boot, MySQL, Connector/J és Flyway célkombinációja készül a következő sémához. A website külön preview-n, az Ubuntu és hozzáférési eszközök külön ütemben frissíthetők. A tervben rögzített célok telepítése tervezett, a gépek aktuális verzióiról külön leltár kell. [Verziófrissítési menetrend](https://github.com/borosdavid/borosCode-knowledge/blob/main/projects/VERZIOFRISSITES.md)
+
 ## Otthontár MySQL-frissítés – 2026-11-30
 
 A cél a MySQL Community Server **26.10.0.1 Innovation**. A `dev` Compose jelenleg 9.7.4-et használ, a CI 8.4.8 és 9.7.4 alatt fut. A célverzió CI-kompatibilitási próbája az A és B mellett előkészíthető. A B után az izolált migráció és a dev Compose-átállás következik a C sémájának véglegesítése előtt. Az élő Ubuntu verziója és a migráció útvonala előzetes ellenőrzést igényel. A fejlesztési és üzemeltetési végrehajtás státusza tervezett. [Feladat és ütemezés](https://github.com/borosdavid/borosCode-knowledge/blob/main/projects/otthontar/prompts/MYSQL-FRISSITES-26-10.md)
