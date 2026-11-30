@@ -2,6 +2,10 @@
 
 **Frissítve:** 2026-11-30. Ez a `main` ágon karbantartott állapotfelvétel, nem élő szervermonitor és nem a `main` kódjának funkciólistája.
 
+## Otthontár MySQL-frissítés – 2026-11-30
+
+A cél a MySQL Community Server **26.10.0.1 Innovation**. A `dev` Compose jelenleg 9.7.4-et használ, a CI 8.4.8 és 9.7.4 alatt fut. A célverzió CI-kompatibilitási próbája az A és B mellett előkészíthető. A B után az izolált migráció és a dev Compose-átállás következik a C sémájának véglegesítése előtt. Az élő Ubuntu verziója és a migráció útvonala előzetes ellenőrzést igényel. A fejlesztési és üzemeltetési végrehajtás státusza tervezett. [Feladat és ütemezés](https://github.com/borosdavid/borosCode-knowledge/blob/main/projects/otthontar/prompts/MYSQL-FRISSITES-26-10.md)
+
 ## Otthontár architektúrafeladatok és promptok – 2026-11-30
 
 A tanulmány ütemezése végrehajtható promptokhoz kapcsolódik. Párhuzamosan előkészíthető a telepítési és restore-ellenőrzés, valamint a közös költöztetési művelet. A többtárgyas költözés a közös műveletre épül, majd az offline olvasás, írás és eszközátadás következik. A teljesítménymunka mérési alaphoz kötött. A fejlesztési célág `dev`, a jelenlegi felhasználói próba ezen a verzión történik. A promptok státusza tervezett. Első kódlépés a B fázis. Az Ubuntu helyreállítás és a valódi eszközpróbák végrehajtása függőben van. [Ütemezett promptok a tudástárban](https://github.com/borosdavid/borosCode-knowledge/blob/main/projects/otthontar/prompts/README.md#fejlesztési-sorrend)
@@ -86,7 +90,8 @@ A napi mentés egy archívumfájlt készít futásonként, a fotók és DB konzi
 
 1. A [közös költöztetési művelet](https://github.com/borosdavid/borosCode-knowledge/blob/main/projects/otthontar/prompts/ARCH-B-KOZOS-KOLTOZTETESI-MUVELET.md) az első kódfeladat. A [telepítés és visszaállítás ellenőrzése](https://github.com/borosdavid/borosCode-knowledge/blob/main/projects/otthontar/prompts/ARCH-A-TELEPITES-HELYREALLITAS.md) ezzel párhuzamosan előkészíthető. A 01D időzített futása és fotó-visszaállítása, a tényleges Ubuntu-build és a hitelesített Cloudflare-es próba hátravan.
 2. A naptár javított dev-verzióját védett címen ellenőrizni kell a böngészőből. A [többtárgyas költözés](https://github.com/borosdavid/borosCode-knowledge/blob/main/projects/otthontar/prompts/LELTAR-TOMEGES-KOLTOZESTERVEZES.md) a közös műveletre épül. A felhasználói próba a `dev` verzión történik.
-3. Az ellenőrzött online naptár és költözés után következik a teljes offline olvasás (02), az offline írás és szinkron (03), majd a valós iPhone-os és Androidos átadás (04).
+3. A [MySQL 26.10.0.1 átállás](https://github.com/borosdavid/borosCode-knowledge/blob/main/projects/otthontar/prompts/MYSQL-FRISSITES-26-10.md) CI-próbája az A és B mellett indítható. Az izolált migráció és a dev alapértelmezés váltása B után, a C sémájának véglegesítése előtt esedékes. Az Ubuntu későbbi, külön átállási lépés.
+4. Az ellenőrzött online naptár és költözés után következik a teljes offline olvasás (02), az offline írás és szinkron (03), majd a valós iPhone-os és Androidos átadás (04).
 
 A 00A Docker-próbája és a 01B Windows/privát GitHub-vezérlés élő átvétele külön nyitott ellenőrzés.
 
