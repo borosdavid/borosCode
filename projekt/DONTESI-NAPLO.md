@@ -24,6 +24,7 @@ Hiteles forrás: a `main` ág. A napló az elfogadott irányokat és a még eld�
 | D-016 | Költözési és eladási naptár az offline fázisok előtt | Elfogadott fejlesztési sorrend | 2026-11-27 |
 | D-017 | A naptár dátuma, tárgykapcsolata és kézi lezárása | Elfogadott követelmények | 2026-11-27 |
 | D-018 | Nagy fotófeltöltés Wi-Fi-n | Elfogadott követelmény, ellenőrizve a dev ágon | 2026-11-28 |
+| D-019 | Az aktuális naptár- és fotófeltöltési változat saját próbája a `dev` ágon | Elfogadott erre az átadásra | 2026-11-30 |
 
 ## D-001 – Fejlesztési és tesztágak
 
@@ -259,3 +260,8 @@ Az itt használt döntési állapotok (Javasolt, Elfogadott, Felváltva, Elvetet
 Dávid kérte a korlát növelését, és megerősítette az iPhone-os kézi eljárást. A Cloudflare ingyenes csomagjának 100 MB-os kéréskorlátja miatt a nagy csomag képenként kerül a szerverre. A 03-as fázis offline szinkronizációja is megtartja ezt a szabályt. [Megvalósítás](https://github.com/borosdavid/borosCode/commit/17099c03fdccc844f4f721bb61163f711fabfc6b) · [Cloudflare kérésméretkorlát](https://developers.cloudflare.com/workers/platform/limits/#request-and-response-limits)
 
 A felhasználó a kézi megerősítést választotta a minden ismeretlen kapcsolatra kiterjedő tiltás helyett.
+
+
+## D-019 – Saját próba a dev ágon
+
+A felhasználó az aktuális naptár- és fotófeltöltési változatot közvetlenül a [`dev` ágról](https://github.com/borosdavid/borosCode/commit/17099c03fdccc844f4f721bb61163f711fabfc6b) próbálja ki. Ehhez most külön `teszt` kiadás nem készül; a kézi elfogadás eredménye még nyitott. A felhasználó a jelenlegi egyfelhasználós használat miatt döntött így. A külön tesztkiadás akkor kerül elő ismét, amikor arra szükség lesz. A felhasználói próba és az éles adatbázis-migráció előtti mentési ellenőrzés továbbra is külön követhető.
