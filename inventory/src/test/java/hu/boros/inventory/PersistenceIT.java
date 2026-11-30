@@ -1051,6 +1051,42 @@ class PersistenceIT {
   }
 
   @Test
+  void calendarRetainsExistingIdsWhenLinkingOlderSales() throws Exception {
+    var legacy = draft();
+    legacy.put("status", "SOLD");
+    legacy.put("actionId", "SALE");
+    legacy.put("soldDate", "2026-10-08");
+    String item = saved(legacy).get("id").asText();
+    String factId = CalendarFacts.saleId(item).toString();
+    var before = calendarPeriod("2026-10-08", "2026-10-09", item);
+    assertEquals(factId, before.get(0).get("id").asText());
+    var path = "/api/calendar/facts/" + factId;
+    assertEquals(item, get(path).get("itemId").asText());
+    assertStatus(
+        404,
+        request(
+            "GET",
+            "/api/calendar/facts/" + CalendarFacts.saleId(UUID.randomUUID().toString()),
+            null));
+
+    var event = createCalendar(calendarDraft("SALE", "2026-10-08", item));
+    assertEquals(event.get("id"), get(path + "/candidates").get(0).get("id"));
+    assertStatus(
+        200,
+        request(
+            "PUT",
+            path + "/assignment",
+            Map.of(
+                "eventId", event.get("id").asText(),
+                "eventVersion", event.get("version").asLong(),
+                "factVersion", get(path).get("version").asLong())));
+    var after = calendarPeriod("2026-10-08", "2026-10-09", item);
+    assertEquals(1, after.size());
+    assertEquals(factId, after.get(0).get("facts").get(0).get("id").asText());
+    assertEquals(event.get("id"), get(path).get("eventId"));
+  }
+
+  @Test
   void calendarReadsLegacySalesAndTracksCorrectionsAndWithdrawal() throws Exception {
     var oldSale = calendarPeriod("2026-11-13", "2026-11-14", legacyIds.getFirst());
     assertEquals(1, oldSale.size());

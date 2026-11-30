@@ -26,6 +26,11 @@ public interface ItemRepository extends JpaRepository<ItemEntity, String> {
   @Query("select item from ItemEntity item where item.id in :ids order by item.id")
   List<ItemEntity> lockForCalendar(Collection<String> ids);
 
+  @Query(
+      "select item.id from ItemEntity item where item.status = 'SOLD' and item.soldDate is not"
+          + " null")
+  List<String> datedSaleIds();
+
   boolean existsByIdAndActionId(String id, String actionId);
 
   @Modifying

@@ -137,9 +137,22 @@ class CalendarFacts {
   }
 
   private CalendarActual findActual(UUID id) {
-    var row = entities.find(CalendarActual.class, id.toString());
+    String key = id.version() == 3 ? saleRowKey(id) : "MOVE:" + id;
+    var row = key == null ? null : entities.find(CalendarActual.class, key);
     if (row == null) throw new ResponseStatusException(NOT_FOUND, "A leltári tétel nem található.");
     return row;
+  }
+
+  private String saleRowKey(UUID id) {
+    var linked = entities.find(CalendarFact.class, id.toString());
+    if (linked != null && linked.factType == SALE) return "SALE:" + linked.itemId;
+    // A historical sale can predate calendar links. Resolve its existing public UUID from the
+    // IDs of dated sales. Calendar list queries do not need this lookup.
+    return items.datedSaleIds().stream()
+        .filter(itemId -> saleId(itemId).equals(id))
+        .findFirst()
+        .map(itemId -> "SALE:" + itemId)
+        .orElse(null);
   }
 
   void removeInvalidLinks(CalendarEvent event) {
@@ -174,7 +187,7 @@ class CalendarFacts {
 
   private static Fact fact(CalendarActual row) {
     return new Fact(
-        uuid(row.id),
+        row.factType == SALE ? saleId(row.itemId) : uuid(row.id.substring("MOVE:".length())),
         row.sourceVersion,
         row.factType,
         uuid(row.itemId),
