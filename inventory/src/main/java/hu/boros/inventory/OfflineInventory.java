@@ -30,6 +30,17 @@ class OfflineInventory {
 
   private record Change(Revision revision, String item) {}
 
+  private record Catalog(List<InventoryViews.PlaceView> places, List<Actions.Choice> actions) {
+    Page page(
+        Revision revision,
+        String next,
+        Long total,
+        List<InventoryViews.ItemView> rows,
+        List<String> deleted) {
+      return new Page(1, revision.cursor(), next, total, rows, deleted, places, actions);
+    }
+  }
+
   private final JdbcTemplate db;
   private final ItemRepository items;
   private final PhotoRepository photos;
@@ -61,9 +72,11 @@ class OfflineInventory {
             after == null ? "" : after.toString(),
             limit + 1);
     var selection = ids.subList(0, Math.min(ids.size(), limit));
+    var catalog = catalog();
     var items = load(selection);
     long total = db.queryForObject("select count(*) from item", Long.class);
-    return page(current, ids.size() > limit ? selection.getLast() : null, total, items, List.of());
+    return catalog.page(
+        current, ids.size() > limit ? selection.getLast() : null, total, items, List.of());
   }
 
   @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -81,9 +94,10 @@ class OfflineInventory {
             limit + 1);
     var selection = changes.subList(0, Math.min(changes.size(), limit));
     var ids = selection.stream().map(Change::item).filter(Objects::nonNull).distinct().toList();
+    var catalog = catalog();
     var items = load(ids);
     var present = items.stream().map(InventoryViews.ItemView::id).collect(Collectors.toSet());
-    return page(
+    return catalog.page(
         current,
         changes.size() > limit ? selection.getLast().revision().cursor() : null,
         null,
@@ -130,18 +144,15 @@ class OfflineInventory {
     throw new ResponseStatusException(BAD_REQUEST, "Érvénytelen leltárpozíció.");
   }
 
-  private Page page(
-      Revision revision,
-      String next,
-      Long total,
-      List<InventoryViews.ItemView> rows,
-      List<String> deleted) {
-    return new Page(
-        1, revision.cursor(), next, total, rows, deleted, ledger.places(), actions.all());
+  private Catalog catalog() {
+    // Read referenced entities before the rows that point to them. The existing views
+    // map entity fields directly, which must be read from initialized entities.
+    return new Catalog(ledger.places(), actions.all());
   }
 
   private List<InventoryViews.ItemView> load(List<String> ids) {
     if (ids.isEmpty()) return List.of();
+    var entries = items.findAllById(ids);
     var byItem =
         photos.findByItemIdInOrderByPositionAscIdAsc(ids).stream()
             .collect(
@@ -150,7 +161,7 @@ class OfflineInventory {
                     Collectors.mapping(
                         photo -> new InventoryViews.PhotoView(photo.id, photo.filename),
                         Collectors.toList())));
-    return items.findAllById(ids).stream()
+    return entries.stream()
         .map(item -> InventoryViews.item(item, null, byItem.getOrDefault(item.id, List.of())))
         .sorted(Comparator.comparing(InventoryViews.ItemView::id))
         .toList();
