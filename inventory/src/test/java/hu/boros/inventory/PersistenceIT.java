@@ -28,6 +28,7 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
+import org.springframework.orm.jpa.EntityManagerFactoryUtils;
 import org.springframework.scheduling.annotation.ScheduledAnnotationBeanPostProcessor;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -1195,6 +1196,71 @@ class PersistenceIT {
     standalone.put("version", 3);
     saved(standalone);
     assertEquals(fact, get("/api/calendar/facts/" + fact.get("id").asText()));
+  }
+
+  @Test
+  void calendarRecordsOnlyOneFactWhenBothMoveRoutesRace() throws Exception {
+    var moving = draft();
+    String destination = createPlace();
+    moving.put("actionId", "MOVE");
+    moving.put("destination", destination);
+    String item = saved(moving).get("id").asText();
+    var plan = createCalendar(calendarDraft("MOVE", "2026-11-29", item));
+    moving.put("version", 1);
+    moving.put("executeMove", true);
+
+    String route = "/api/items/" + item + "/move?version=1";
+    race(() -> saveUnchecked(moving), () -> postUnchecked(route, null));
+    assertStatus(409, save(moving));
+    assertStatus(409, post(route, null));
+
+    var moved = get("/api/items/" + item);
+    assertEquals(destination, moved.get("location_id").asText());
+    assertTrue(moved.get("version").asLong() == 2 || moved.get("version").asLong() == 3);
+    var facts = get("/api/calendar/" + plan.get("id").asText()).get("facts");
+    assertEquals(1, facts.size());
+    assertEquals(legacyPlace, facts.get(0).get("originLocationId").asText());
+    assertEquals(destination, facts.get(0).get("destinationLocationId").asText());
+    assertEquals(plan.get("id"), facts.get(0).get("eventId"));
+  }
+
+  @Test
+  void bothMoveRoutesRollBackTheItemAndItsLinkedFact() throws Exception {
+    var ledger = context.getBean(Ledger.class);
+    var factory = context.getBean(EntityManagerFactory.class);
+    for (boolean saveAndMove : List.of(false, true)) {
+      var moving = draft();
+      moving.put("actionId", "MOVE");
+      moving.put("destination", createPlace());
+      String item = saved(moving).get("id").asText();
+      String plan = createCalendar(calendarDraft("MOVE", "2026-11-29", item)).get("id").asText();
+      moving.put("version", 1);
+      moving.put("executeMove", true);
+      var draft = json.convertValue(moving, Ledger.Draft.class);
+
+      transaction()
+          .executeWithoutResult(
+              tx -> {
+                if (saveAndMove) ledger.save(draft, List.of(), null);
+                else ledger.transition(UUID.fromString(item), 1, "move");
+                var entities = EntityManagerFactoryUtils.getTransactionalEntityManager(factory);
+                assertNotNull(entities);
+                entities.flush();
+                assertEquals(
+                    plan,
+                    entities
+                        .createNativeQuery(
+                            "select event_id from calendar_inventory_fact where item_id = :id")
+                        .setParameter("id", item)
+                        .getSingleResult());
+                tx.setRollbackOnly();
+              });
+
+      var after = get("/api/items/" + item);
+      assertEquals(legacyPlace, after.get("location_id").asText());
+      assertEquals(1, after.get("version").asLong());
+      assertTrue(get("/api/calendar/" + plan).get("facts").isEmpty());
+    }
   }
 
   @Test
