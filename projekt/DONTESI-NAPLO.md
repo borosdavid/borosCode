@@ -29,6 +29,7 @@ Hiteles forrás: a `main` ág. A napló az elfogadott irányokat és a még eld�
 | D-021 | Első naptári használhatósági fejlesztés a leltárból indított többtárgyas költözés | Elfogadott működési irány, tervezett megvalósítás | 2026-11-30 |
 | D-022 | Naptár és nagy fotófeltöltés felhasználói próbája a teszt ágon | Elfogadott erre a változatra | 2026-11-30 |
 | D-023 | Egységes Otthontár-promptazonosítók | Felhasználói kérés alapján rendezve | 2026-11-30 |
+| D-024 | Automatikus offline leltár a közös leltárnézetben | Felhasználói irány rögzítve, eszköz- és mobilnetes alapbeállítás egyeztetendő | 2026-12-01 |
 
 ## D-001 – Fejlesztési és tesztágak
 
@@ -285,3 +286,7 @@ Dávid a D-019-ben eredetileg dev-próbára kijelölt állapot tesztágra emelé
 ## D-023 – Egységes Otthontár-promptazonosítók
 
 Dávid kérte az eredeti promptszámozás egységesítését a következő fejlesztés előtt. A 01H és 01I az online költözési fejlesztés, a 02 és 03 az offline leltár és szinkron. Az egységes azonosítók a meglévő promptfolytonosságot segítik. A korábbi kettős jelölés az index megfeleltetési táblájából követhető. [Központi döntés](https://github.com/borosdavid/borosCode-knowledge/blob/main/knowledge/DONTESI_NAPLO.md#2026-11-30--egységes-otthontár-promptazonosítók) · [Promptindex](https://github.com/borosdavid/borosCode-knowledge/blob/main/projects/otthontar/prompts/README.md#korábbi-jelölések)
+
+## D-024 – Automatikus offline leltár a közös leltárnézetben
+
+A felhasználó kérésére az offline böngészés a meglévő leltárnézetből érhető el, automatikus előkészítéssel és frissítéssel. A külön Offline leltár menüpont a korábbi [dev-kiinduló állapot része](https://github.com/borosdavid/borosCode/blob/720ee0797e5dbe81ece829b326c9ead90237e309/docs/offline-leltar-02.md). A 03 ugyanebben a nézetben ad helyi szerkesztést és automatikus szinkront. A privát tudástár promptjai rögzítik a működést és a nyitott beállítási kérdéseket. [Központi döntés](https://github.com/borosdavid/borosCode-knowledge/blob/main/knowledge/DONTESI_NAPLO.md#2026-12-01--offline-leltár-az-online-leltár-felületén)
