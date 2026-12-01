@@ -4,6 +4,8 @@ window.OfflineInventoryStore = (() => {
     const root = document.body.dataset.appRoot || '/';
     const ownerKey = 'otthontar-offline-owner:' + root;
     const stores = ['state', 'items', 'thumbnails'];
+    const metadataVersion = 2;
+    const leaseDuration = 120000;
     const request = query => new Promise((resolve, reject) => {
         query.onsuccess = () => resolve(query.result);
         query.onerror = () => reject(query.error);
@@ -65,14 +67,16 @@ window.OfflineInventoryStore = (() => {
     async function withJob(token, names, callback) {
         return run(['state', ...names], 'readwrite', async tables => {
             const current = await request(tables.state.get('inventory'));
-            if (current?.job?.token !== token || owner() !== current.owner) {
-                throw new Error('A másolat frissítése megszakadt, vagy egy másik lap átvette.');
+            if (current?.lease?.token !== token || owner() !== current.owner) {
+                throw Object.assign(new Error('A frissítést egy másik lap kezeli.'), {busy: true});
             }
+            current.lease.until = Date.now() + leaseDuration;
+            tables.state.put(current, 'inventory');
             return callback(tables, current);
         });
     }
 
-    async function start(account, token, fresh) {
+    async function start(account, token, fresh, coordinated) {
         localStorage.setItem(ownerKey, account);
         return run(stores, 'readwrite', async ({state, items, thumbnails}) => {
             if (owner() !== account) throw new Error('A bejelentkezett fiók megváltozott.');
@@ -82,16 +86,21 @@ window.OfflineInventoryStore = (() => {
                 thumbnails.clear();
                 current = {owner: account};
             }
-            if (fresh && current.job) {
+            if (current.lease?.token !== token && current.lease?.until > Date.now()
+                && !(coordinated && current.lease.coordinated)) {
+                throw Object.assign(new Error('A frissítést egy másik lap kezeli.'), {busy: true});
+            }
+            current.lease = {token, until: Date.now() + leaseDuration, coordinated};
+            const rebuild = fresh || current.active?.metadataVersion !== metadataVersion;
+            if (current.job && (fresh || current.job.metadataVersion !== metadataVersion)) {
                 await walk(items.index('generation'), current.job.generation, cursor => cursor.delete());
                 delete current.job;
             }
             current.job ??= {
                 generation: crypto.randomUUID(),
-                base: fresh ? null : current.active?.cursor ?? null,
-                pin: null, after: null, received: 0, finished: false
+                base: rebuild ? null : current.active?.cursor ?? null,
+                pin: null, after: null, received: 0, finished: false, metadataVersion
             };
-            current.job.token = token;
             state.put(current, 'inventory');
             return current;
         });
@@ -144,7 +153,10 @@ window.OfflineInventoryStore = (() => {
             } else if (current.active) {
                 await walk(items.index('generation'), current.active.generation, cursor => cursor.delete());
             }
-            current.active = {generation, cursor: job.pin, time: Date.now(), places: job.places, actions: job.actions};
+            current.active = {
+                generation, cursor: job.pin, time: Date.now(), places: job.places,
+                actions: job.actions, metadataVersion: job.metadataVersion
+            };
             delete current.job;
             state.put(current, 'inventory');
             return current.active;
@@ -166,20 +178,25 @@ window.OfflineInventoryStore = (() => {
         });
     }
 
-    function list(account, generation, predicate, first, size) {
+    function inventory(account, query) {
         return run(['state', 'items'], 'readonly', async ({state, items}) => {
             const current = await request(state.get('inventory'));
-            if (owner() !== account || current?.owner !== account || current.active?.generation !== generation) {
-                return {rows: [], count: 0};
+            if (owner() !== account || current?.owner !== account || !current.active) return null;
+            const {generation, places, actions} = current.active;
+            if (query.id) {
+                const entry = await request(items.get([generation, query.id]));
+                return {places, actions, item: entry?.row};
             }
             const rows = [];
-            let count = 0;
+            const names = new Map(places.map(place => [place.id, place.name]));
             const bounds = IDBKeyRange.bound([generation], [generation, []], false, true);
             await walk(items.index('listOrder'), bounds, cursor => {
-                const {row} = cursor.value;
-                if (predicate(row) && count++ >= first && rows.length < size) rows.push(row);
+                const {id, name, location_id, status, action_id, destination_id, cover, trashed} = cursor.value.row;
+                if (trashed !== query.trash) return;
+                rows.push({id, name, location_id, status, action_id, destination_id, cover, trashed,
+                    place: names.get(location_id)});
             });
-            return {rows, count};
+            return {places, actions, rows};
         });
     }
 
@@ -196,17 +213,16 @@ window.OfflineInventoryStore = (() => {
         });
     }
 
-    function clear(account) {
-        lock();
-        return run(stores, 'readwrite', async ({state, items, thumbnails}) => {
+    function release(token) {
+        return run(['state'], 'readwrite', async ({state}) => {
             const current = await request(state.get('inventory'));
-            if (current?.owner !== account) return;
-            items.clear();
-            thumbnails.clear();
-            state.delete('inventory');
+            if (current?.lease?.token !== token) return;
+            delete current.lease;
+            state.put(current, 'inventory');
         });
     }
 
     document.querySelector('#sign-in-form')?.addEventListener('submit', lock);
-    return {root, ownerKey, owner, lock, state, start, saveThumbnail, thumbnail, savePage, publish, collect, list, missingThumbnails, clear};
+    return {root, ownerKey, owner, lock, state, start, saveThumbnail, thumbnail, savePage, publish,
+        collect, inventory, missingThumbnails, release};
 })();

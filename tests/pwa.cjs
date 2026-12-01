@@ -33,13 +33,14 @@ function changeFixtureItem(item, operation) {
     item.version++;
 }
 
-async function fixturePage(filename, prefix) {
+async function fixturePage(filename, prefix, shell) {
     const read = name => fs.readFile(path.join(root, 'templates', name + '.html'), 'utf8');
     let html = await read(filename);
     if (filename === 'inventory/index' || filename.startsWith('calendar/')) {
-        const header = (await read('layout')).match(/<header[\s\S]+?<\/header>/)[0];
+        let header = (await read('layout')).match(/<header[\s\S]+?<\/header>/)[0];
+        if (shell) header = header.replace(/<form[\s\S]+?<\/form>/, '');
         html = html.replace(/<header th:replace="[^"]*"><\/header>/, header)
-            .replace(/th:attr="data-app-root=@\{\/\}(?:,data-upload-limit-mib=[^"]+)?"/, `data-app-root="${prefix}/" data-upload-limit-mib="200"`);
+            .replace(/th:attr="data-app-root=@\{\/\}(?:,[^"]+)?"/, `data-app-root="${prefix}/" data-offline-shell="${Boolean(shell)}" data-upload-limit-mib="200"`);
     }
     html = html.replace('th:attr="data-app-root=@{/}"', `data-app-root="${prefix}/"`);
     if (filename === 'login') html = html.replace(/<p[^>]*th:if="[^"]*"[^>]*>[^<]*<\/p>/g, '');
@@ -146,9 +147,10 @@ const server = http.createServer(async (req,res) => {
             const data = lists[route] ?? [];
             res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify(data));return;
         }
+        if (route === '/leltar/offline') { res.writeHead(302, {Location: prefix + '/leltar'});res.end();return; }
         if(/^\/leltar(?:\/[^/]+)?$/.test(route)||route==='/offline.html'||route==='/login') {
-            const template = {'/offline.html':'offline', '/leltar/offline':'offline', '/login':'login', '/leltar/naptar':'calendar/index', '/leltar/koltozesi-tervek':'calendar/move-plans'}[route] ?? 'inventory/index';
-            const html = await fixturePage(template, prefix);
+            const template = {'/login':'login', '/leltar/naptar':'calendar/index', '/leltar/koltozesi-tervek':'calendar/move-plans'}[route] ?? 'inventory/index';
+            const html = await fixturePage(template, prefix, route === "/offline.html");
             res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});res.end(html);return;
         }
         if(failAsset && route==='/manifest.webmanifest'){res.writeHead(503);res.end();return;}
@@ -417,9 +419,9 @@ async function browserChecks(browser, base, prefix) {
         await page.getByText('Tárgy visszaállítva.',{exact:true}).waitFor();
         console.log(`OK: ${prefix || '/'} search, loading, errors, sale, move, trash and restore.`);
         await page.goto(origin+'/leltar/fixture-1');
-        const savedPhoto = '#gallery a.photo-preview';
+        const savedPhoto = '#gallery .photo-preview';
         await page.locator('#gallery img').waitFor();
-        assert.equal(await page.locator('#gallery figure a').getAttribute('href'),prefix+'/api/photos/photo-1/original');
+        assert.equal(await page.locator('#gallery figure a').getAttribute('href'),prefix+'/api/photos/photo-1/original?download=true');
         assert.equal(await page.locator(savedPhoto).count(), 1);
         await checkPhotoFrame(page, savedPhoto, mobile, 300, 900);
         await checkPhotoFrame(page, savedPhoto, desktop, 900, 300);
@@ -537,10 +539,10 @@ async function browserChecks(browser, base, prefix) {
         // Fail the actual HTTP connection, including fetches made by the service worker.
         serverUnavailable=true;
         await fresh.goto(origin+'/leltar/some-item');
-        await fresh.getByRole('heading',{name:'Offline leltár'}).waitFor();
+        await fresh.getByRole('heading',{name:'A szerver nem érhető el'}).waitFor();
         assert.equal(await fresh.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
         assert.equal(await fresh.evaluate(url=>fetch(url).then(()=>true,()=>false),origin+'/api/items'),false);
-        assert.ok(await fresh.locator('.entry-panel').evaluate(el=>getComputedStyle(el).borderRadius!=='0px'));
+        assert.ok(await fresh.locator('body').evaluate(el=>el.classList.contains('workspace')));
         assert.deepEqual(errors,[]);
         console.log(`OK: ${prefix || '/'} offline deep-link, themed shell, API exclusion, atomic update and cache retention.`);
     }finally{await context.close();}

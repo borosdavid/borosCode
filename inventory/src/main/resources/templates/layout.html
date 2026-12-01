@@ -13,9 +13,8 @@
         <a th:href="@{/leltar/naptar}">Naptár</a>
         <a th:href="@{/leltar/beallitasok}">Beállítások</a>
         <a th:href="@{/leltar/lomtar}">Lomtár</a>
-        <a th:href="@{/leltar/offline}">Offline leltár</a>
     </nav>
-    <form th:action="@{/logout}" method="post" id="logout-form">
+    <form th:unless="${offlineShell}" th:action="@{/logout}" method="post" id="logout-form">
         <button class="sign-out">Kijelentkezés</button>
     </form>
 </header>

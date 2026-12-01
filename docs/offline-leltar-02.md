@@ -1,42 +1,27 @@
-# 02 – Offline leltár és fotóelőnézetek
+# 02 – Automatikus offline leltár és előnézetek
 
-Az **Offline leltár** menüben az **Offline másolat frissítése** tölti le a tárgyakat, helyszíneket, nyilvántartott műveleteket, lomtárat és az összes kis képet. Az adatlap a teljes előnézet-galériával nyílik meg. A **Teljes kép** gomb egyetlen eredeti képet kér le az elérhető szervertől. Az offline nézetben a tárgyadatok olvashatók. A naptár és a költözési tervek online érhetők el.
+Az Otthontár főképernyőről elindított iPhone-os és androidos PWA-ja a **Tárgyak** nézet mellett automatikusan előkészíti a helyi leltárt. A letöltés Wi-Fi-n és mobilneten is működik. Szerverkieséskor a Tárgyak, Eladás, Költöztetés és Lomtár nézet az utolsó ellenőrzött helyi másolatból böngészhető. A kereső, szűrők, tárgyadatlap és kis fotók ugyanazon a felületen jelennek meg. Az offline adatlap olvasható, a nyitott online szerkesztő kitöltött mezői átmeneti kapcsolatvesztéskor a lapon maradnak.
 
-Az első letöltés után a repülőgép módba váltott PWA a meglévő leltárútvonalról is megnyitja a helyi nézetet. A letöltés szüneteltethető. A képek és a már ellenőrzött adatlapok következő alkalommal felhasználhatók. Hiányos frissítésnél az utolsó teljes másolat használható. A **Teljes újraletöltés** hiányzó helyi bélyegképet is pótolhat. A tényleges tárhelykvótát a böngésző kezeli, és a helyi adatok törölhetők.
+A fotók mellett az eredeti fájl mérete is látható offline. Online az **Eredeti megtekintése** egyetlen, átmeneti nagy képet nyit meg. A **Letöltés** az eredeti fájlt a készülék letöltései közé menti. A képadatok helyi másolatában a kis előnézet és az eredeti fájlméret marad. A naptár, a költözési tervek és a beállítási műveletek szerverkapcsolatot használnak. A tartós offline tárgy- és fotómentés a 03-as fázis része.
 
-## Szerver és kliens közötti szerződés
+## Szerver és helyi tárolás
 
-Mindkét GET kérés a bejelentkezett fiók azonosítóját várja az `X-Otthontar-User` fejlécben. A válaszok `no-store` jelöléssel érkeznek. A formátum száma `1`. Az `items` a tárgyverziót, a teljes képlistát és sorrendjét, a borítót, az állapotot, a forrás- és célhelyszínt, a műveletet, az árakat és az eladási dátumot tartalmazza. A `places` és `actions` minden lapon azonos szervernézetből érkeznek.
-
-| Kérés | Lapozás és érvényesség |
-|---|---|
-| `/api/offline/v1/snapshot` | Az első lap a `cursor` mezőben adja a teljes másolat vízjelét. Következő laphoz `at=cursor` és `after=next` kell. Az UUID-határ kizáró. A `total` a vízjelhez tartozó tételszám. |
-| `/api/offline/v1/changes?after=<helyi cursor>` | A helyi cursor kizáró. Az első lap `cursor` értéke a célvízjel. Következő laphoz ugyanaz az `at=cursor` és az előző válasz `next` értéke szükséges az `after` mezőben. A `deleted` a már hiányzó tárgyak azonosítóit adja. |
-| `limit` | Mindkét végponton 1–100, alapértelmezésben 50. `next: null` jelzi az utolsó lapot. |
-
-Minden lap külön MySQL `REPEATABLE READ` tranzakció. Ha a vízjel megváltozik lapozás közben, a következő kérés 409-et kap. Ez megakadályozza eltérő szervernézetek összeillesztését. A kliens ilyenkor új teljes másolatot indít. A változásoknál a szerver a lap határain belül érintett tárgyakat a célvízjel szerinti állapotukkal adja vissza. A változásnapló utolsó 50 000 revíziója és az alsó határ cursorja marad meg. Lejárt vagy visszaállítás miatt eltérő cursor esetén a 410-es válasz teljes újraszinkront indít. A cursor a sorszámon kívül véletlen tokent is tartalmaz.
-
-A V9 séma két InnoDB táblát ad hozzá. A normál írási belépők a következők:
-
-- Helyszín létrehozása és átnevezése a `Ledger.place` útján, műveletbeállítás az `Actions.save` útján.
-- Tárgy, fotólista és borító mentése a `Ledger.save` útján, beleértve az `ItemSaves` ismételhető mentéseit és az előfeltöltött fotók hozzárendelését. A még hozzárendelésre váró kép nem része a leltárnak.
-- Eladás rögzítése a `Ledger.completeSale` útján. Lomtárba helyezés, visszaállítás és végleges törlés a `Ledger.transition` útján.
-- Tényleges áthelyezés az `ItemMoves.complete` műveleten át, beleértve az adatlapot, a külön költöztetési nézetet és a 01I tervből indított végrehajtást. A naptárterv szerkesztése önállóan nem módosítja a 02-ben tárolt leltáradatokat.
-
-A tranzakció a leltári írások kiürítése után zárolja a napló egyetlen sorrendjelző sorát. A napló és a vízjel ugyanabban az üzleti tranzakcióban véglegesül. A zárolási várakozás debug naplóban mérhető. A fájlok UUID-je feltöltéskor készül, és az eltárolt fotóhoz tartozó kis kép ugyanazon az azonosítón nem íródik felül. A kliens az engedélyezett méretű és párhuzamosságú letöltésből kapott JPEG-eket ellenőrzi és dekódolja, mielőtt a hozzájuk tartozó lapot helyben ellenőrzöttnek tekinti.
-
-Az IndexedDB a következő lap és a vízjel állapotát is menti. A teljes új generáció vagy a változások várakozó tárolója csak az utolsó sikeres lap és kép után válik láthatóvá. Az alkalmazás ezután eltávolítja az aktív másolatban már nem hivatkozott kis képeket. A service worker kizárólag a nyilvános felületet és statikus fájlokat tárolja a Cache Storage-ban. A privát másolat egy eszközön, egy alkalmazásútvonalhoz és egy fiókhoz tartozik. Kijelentkezés és fiókváltás lezárja a helyi hozzáférést. Az explicit törlés a helyi leltárt és előnézeteket üríti.
+- A `/api/offline/v1/snapshot` és a `/api/offline/v1/changes` a bejelentkezett fiók azonosítóját várja az `X-Otthontar-User` fejlécben. A szerver a leltárpozícióhoz tartozó lapokat, helyszíneket, műveleteket és az esetleges törléseket adja vissza. A `next` a következő lap határa, `at` a rögzített célpozíció. Változó lapozási pozíciónál 409, lejárt vagy ismeretlen helyi pozíciónál 410 indít új teljes letöltést.
+- A fotó `originalBytes` értéke a védett fotótár eredeti fájljának mérete. Az alkalmazás ezt olvasáskor állapítja meg a fájl megnyitása nélkül. Régi, hiányzó eredetinél a méret nem elérhető. Az eredeti fénykép megtekintése és letöltése `no-store` választ használ.
+- A V9 InnoDB változásnapló az üzleti írással együtt véglegesül. Az offline olvasás ismételhető MySQL-nézetet használ, és a lapozás közben azonos leltárpozíciót követ. A leltári mentés, eladás, áthelyezés, lomtár, végleges törlés és a helyszín- vagy műveletváltozás szerepel a naplóban. A naptárterv önálló szerkesztése online marad.
+- Az IndexedDB a fiókhoz tartozó adatokat, a kis fotókat és a félbeszakadt letöltés helyét tárolja. A teljes vagy inkrementális másolat csak az elvárt sorok és előnézetek ellenőrzése után válik olvashatóvá. Régi offline másolatnál az app automatikusan pótolja a fájlméretet, és újra felhasználja a már letöltött előnézeteket. Egy fiókhoz és alkalmazásútvonalhoz egyszerre egy frissítés tartozik.
+- A Service Worker az általános leltárfelületet és a statikus fájlokat tárolja. A `/offline.html` ugyanazt a sablont adja privát adatok és munkamenet-token nélkül. A megszokott URL marad meg az offline navigációkor. A korábbi `/leltar/offline` cím a tárgylistára vezet. Kijelentkezés és fiókváltás zárolja a korábbi fiók helyi nézetét.
 
 ## Kézi próba iPhone-on és Androidon
 
-1. A védett dev HTTPS-címet nyisd meg iPhone Safariban és Android Chrome-ban, majd indítsd az alkalmazást a főképernyőről. A tesztadatokban legyen többképes tárgy, eladási állapot, eltérő helyszín és lomtári tárgy.
-2. Indítsd az offline letöltést. Válts repülőgép módba letöltés közben, majd hozd vissza a kapcsolatot és folytasd. A kész jelzés után zárd be és nyisd meg újra a PWA-t repülőgép módban.
-3. Ellenőrizd a tárgyakat, helyszíneket, lomtárat, borítót és minden kis képet. Online módban válassz ki egy eredeti képet. Figyeld meg, hogy ehhez az egy képhez indul kérés.
-4. Másik kliensen helyezz át egy tárgyat, bővíts egy másikat fotóval, egy lomtári tételt pedig törölj végleg. A telefon frissítése után ellenőrizd mindhárom változást. Próbálj ki megszakadt frissítést és kijelentkezés utáni visszanyitást is.
+1. Nyisd meg a **védett dev HTTPS-címet**, telepítsd az appot, és a főképernyőről jelentkezz be. Nyiss meg egy többképes tárgyat, és jegyezd fel a fájlméretet. A letöltéshez és az eredeti megnyitásához külön művelet áll rendelkezésre.
+2. Próbáld ki egyszer Wi-Fi-n, egyszer mobilneten. Szakítsd meg az első letöltést repülőgép móddal, majd kapcsold vissza az internetet. Az app a részleges másolatból folytatja a letöltést.
+3. Nyiss meg egy szűrt listát, majd kapcsold ki a hálózatot. A szűrés és a kis képek megmaradnak. Nyiss meg egy tárgyat, zárd be és nyisd újra az appot a tárgy címén. A képek mellett ellenőrizd az eredeti fájlméretet.
+4. Másik kliensen változtass meg egy tárgyat és egy fotót, majd törölj végleg egy lomtári tételt. Visszakapcsolás után ellenőrizd a frissítést. Próbáld ki a kijelentkezést és a sima böngészőlapot is. A korábbi fiók offline nézete nem nyílik meg.
 
-## Éles átállás és visszalépés
+## Visszalépés régebbi szerverre
 
-A V9 additív migráció. Az éles telepítés előtt a 05-ös helyreállítási protokoll szerint ellenőrizd a DB és a fotók mentését, valamint egy elkülönített visszaállítást. A korábbi alkalmazásbináris nem ír a V9 naplójába. Ha a visszalépés után a régi bináris vagy külső adatimport írt a leltárba, a 02-es verzió újranyitása előtt, a leállított alkalmazás mellett érvénytelenítsd a korábbi offline cursorokat az alábbi tranzakcióval. Ettől új teljes másolat szükséges, a leltár üzleti tábláihoz a művelet nem nyúl.
+Ha az offline naplót még nem használó szerververzióval vagy külső adatimporttal történt írás, az egységes változásnapló használata előtt a leállított alkalmazás mellett érvénytelenítsd a régi offline leltárpozíciókat. A 05-ös dokumentáció szerint előbb igazold az adatbázis és a képek visszaállítását.
 
 ```sql
 START TRANSACTION;

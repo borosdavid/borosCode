@@ -10,7 +10,9 @@ window.AccountAuth = (() => {
             if (localStorage.getItem(offlineOwner) !== unlessOwner) localStorage.removeItem(offlineOwner);
         } catch {}
     }
-    document.querySelector('#logout-form')?.addEventListener('submit', () => lockOffline());
+    document.querySelector('#logout-form')?.addEventListener('submit', event => {
+        queueMicrotask(() => { if (!event.defaultPrevented) lockOffline(); });
+    });
     const dialog = document.createElement('dialog');
     dialog.setAttribute('aria-labelledby', 'reauth-title');
     dialog.innerHTML = '<form><h2 id="reauth-title">Újbóli bejelentkezés</h2>' +
@@ -31,16 +33,25 @@ window.AccountAuth = (() => {
         form.elements.username.readOnly = !!account;
         if (!dialog.open) dialog.showModal();
     }
-    async function session() {
-        const response = await fetch(url('api/session'), {cache:'no-store', credentials:'same-origin'});
-        if (response.status === 401) expired();
-        if (!response.ok) throw new Error('Jelentkezz be újra. A nyitott piszkozat megmarad.');
-        return response.json();
+    async function session({signal, interactive = true} = {}) {
+        const response = await fetch(url('api/session'), {cache:'no-store', credentials:'same-origin', signal});
+        if ([401, 403].includes(response.status)) lockOffline();
+        if (response.status === 401 && interactive) expired();
+        if (!response.ok) {
+            const error = new Error('Nem sikerült ellenőrizni a bejelentkezést.');
+            error.status = response.status;
+            throw error;
+        }
+        const current = await response.json();
+        if (!current?.id) throw new Error('Nem sikerült ellenőrizni a bejelentkezést.');
+        return current;
     }
-    async function init() {
-        const current = await session();
+    async function init(options) {
+        const current = await session(options);
         lockOffline(current.id);
-        if (account && current.id !== account.id) throw new Error('Másik fiók van bejelentkezve. A piszkozatot nem töltjük fel.');
+        if (account && current.id !== account.id) {
+            throw Object.assign(new Error('Másik fiók van bejelentkezve. A piszkozat megmarad.'), {status:403});
+        }
         account = current;
         return account;
     }
@@ -84,7 +95,7 @@ window.AccountAuth = (() => {
             throw error;
         }
         if(!res.ok) {
-            if(res.status===401)expired();
+            if (res.status === 401) { lockOffline(); expired(); }
             let problem;
             try { problem=JSON.parse(raw); } catch {}
             const error=new Error(problem?.detail || 'A művelet sikertelen ('+res.status+'). Próbáld újra.');

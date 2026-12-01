@@ -31,9 +31,15 @@ class Pages {
     return "redirect:/leltar";
   }
 
-  @GetMapping({"/offline.html", "/leltar/offline"})
-  String offline() {
-    return "offline";
+  @GetMapping("/offline.html")
+  String offline(Model model) {
+    model.addAttribute("offlineShell", true);
+    return inventory(model);
+  }
+
+  @GetMapping("/leltar/offline")
+  String formerOfflinePage() {
+    return "redirect:/leltar";
   }
 
   @GetMapping("/leltar/naptar")
@@ -153,12 +159,28 @@ public class Web {
   }
 
   @GetMapping(value = "/photos/{id}/{size}", produces = "image/jpeg")
-  FileSystemResource photo(@PathVariable UUID id, @PathVariable String size) {
+  ResponseEntity<FileSystemResource> photo(
+      @PathVariable UUID id,
+      @PathVariable String size,
+      @RequestParam(defaultValue = "false") boolean download) {
+    if (!Set.of("small", "original").contains(size)) {
+      throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+    }
     var path = photos.path(id.toString(), size.equals("small"));
-    if (!Set.of("small", "original").contains(size)
-        || !Files.exists(path)
-        || !photos.exists(id.toString())) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
-    return new FileSystemResource(path);
+    if (!Files.isRegularFile(path)) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+    var photo = photos.record(id.toString());
+    var response = ResponseEntity.ok().cacheControl(CacheControl.noStore());
+    if (download && size.equals("original")) {
+      response.header(
+          HttpHeaders.CONTENT_DISPOSITION,
+          ContentDisposition.attachment()
+              .filename(
+                  photo.filename.replaceAll("[\\p{Cntrl}/\\\\]", "_"),
+                  java.nio.charset.StandardCharsets.UTF_8)
+              .build()
+              .toString());
+    }
+    return response.body(new FileSystemResource(path));
   }
 
   @ExceptionHandler(OptimisticLockingFailureException.class)

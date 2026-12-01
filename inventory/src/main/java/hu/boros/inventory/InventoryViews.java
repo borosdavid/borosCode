@@ -9,7 +9,8 @@ import java.util.List;
 final class InventoryViews {
   record PlaceView(String id, String name) {}
 
-  record PhotoView(String id, String filename) {}
+  record PhotoView(
+      String id, String filename, @JsonInclude(JsonInclude.Include.NON_NULL) Long originalBytes) {}
 
   record ItemView(
       String id,

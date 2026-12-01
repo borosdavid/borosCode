@@ -239,7 +239,9 @@ def main():
                 check(move_asset and b"saveGroups" in request(client, origin, move_asset.group(1)),
                       "The versioned move planner could not be reached.")
                 print("OK: calendar page and content-versioned assets under the application path")
-                offline_page = request(client, origin, "/offline.html").decode()
+                offline_page = request(build_opener(ProxyHandler({})), origin, "/offline.html").decode()
+                check('data-offline-shell="true"' in offline_page and 'id="logout-form"' not in offline_page,
+                      "The shared shell must work anonymously and contain no logout token.")
                 check(f'href="{context_path}/leltar"' in offline_page, "The offline page left the app path.")
                 offline_asset = re.search(r'"' + re.escape(context_path) +
                                           r'(/offline-inventory-[0-9a-f]{32}\.js)"', offline_page)
@@ -255,6 +257,17 @@ def main():
                 item = next((row for row in updated["items"] if row["id"] == item_id), None)
                 check(item and item["photos"][0]["id"] == photo_id,
                       "The offline change did not include the new item and its preview ID.")
+                online = json.loads(request(client, origin, f"/api/items/{item_id}"))
+                photo_path = f"/api/photos/{photo_id}/original"
+                req = Request(origin + photo_path + "?download=true")
+                with client.open(req, timeout=5) as downloaded:
+                    check(downloaded.headers["Content-Disposition"].startswith("attachment"),
+                          "The original should download as a file.")
+                    check("no-store" in downloaded.headers["Cache-Control"],
+                          "The original should not survive in the HTTP cache.")
+                    length = len(downloaded.read())
+                check(item["photos"][0]["originalBytes"] == online["photos"][0]["originalBytes"] == length,
+                      "Both views should show the byte size of the original file.")
                 check(request(client, origin, f"/api/photos/{photo_id}/small").startswith(b"\xff\xd8"),
                       "Imaging did not produce a JPEG preview.")
             with service(INVENTORY, port, directory, web_env) as origin:

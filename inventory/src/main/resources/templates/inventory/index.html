@@ -13,13 +13,17 @@
     <script defer th:src="@{/auth.js}"></script>
     <script defer th:src="@{/photo-input.js}"></script>
     <script defer th:src="@{/pwa.js}"></script>
+    <script defer th:src="@{/offline-store.js}"></script>
+    <script defer th:src="@{/offline-inventory.js}"></script>
     <script defer th:src="@{/inventory.js}"></script>
 </head>
-<body class="workspace" th:attr="data-app-root=@{/},data-upload-limit-mib=${uploadLimitMiB},data-photo-batch-limit-mib=${photoBatchLimitMiB}">
+<body class="workspace" th:attr="data-app-root=@{/},data-offline-shell=${offlineShell},data-upload-limit-mib=${uploadLimitMiB},data-photo-batch-limit-mib=${photoBatchLimitMiB}">
 <a class="skip-link" href="#content">Ugrás a tartalomra</a>
 <header th:replace="~{layout :: header}"></header>
 <main class="workspace-main">
     <p id="connection-status" class="notice" role="status" hidden></p>
+    <a id="offline-login" class="button" th:href="@{/login}" hidden>Bejelentkezés</a>
+    <p id="offline-copy-status" class="notice" role="status" hidden></p>
     <p id="pwa-update" class="notice" role="status" hidden></p>
     <p id="message" class="notice" role="alert" hidden></p>
     <p id="confirmation" class="notice" role="status" hidden></p>
@@ -63,10 +67,16 @@
         </div>
     </form>
 </dialog>
+<dialog id="original-photo" aria-labelledby="original-photo-title">
+    <form method="dialog"><button>Bezárás</button></form>
+    <h2 id="original-photo-title"></h2>
+    <p role="status"></p>
+    <div class="original-photo-frame"></div>
+</dialog>
 <template id="editor">
     <form id="itemform" class="editor">
         <a class="back-link" th:href="@{/leltar}">← Vissza a leltárhoz</a>
-        <div class="heading"><h1>Tárgy adatlapja</h1><button class="primary">Mentés</button></div>
+        <div class="heading"><h1>Tárgy adatlapja</h1><button class="primary" type="submit">Mentés</button></div>
         <a class="back-link" data-calendar-event hidden>Új naptáresemény ehhez a tárgyhoz</a>
         <fieldset>
             <legend>Tárgy adatai</legend>
@@ -95,7 +105,7 @@
             <p id="photo-help" class="wide form-hint">Legfeljebb 40 MiB képenként és <span th:text="${photoBatchLimitMiB}">400</span> MiB új fotó mentésenként. 100 MB felett Wi-Fi szükséges. A nem mentett fotók a nyitott lapon maradnak.</p>
         </fieldset>
         <section id="conflict" class="notice" hidden></section>
-        <div class="editor-actions"><button class="primary">Mentés</button></div>
+        <div class="editor-actions"><button class="primary" type="submit">Mentés</button></div>
     </form>
 </template>
 </body>

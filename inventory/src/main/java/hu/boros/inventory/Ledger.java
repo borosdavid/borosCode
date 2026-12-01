@@ -117,7 +117,7 @@ public class Ledger {
             .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, "A tárgy nem található."));
     var pictures =
         photoRecords.findByItemIdOrderByPositionAscIdAsc(id.toString()).stream()
-            .map(photo -> new InventoryViews.PhotoView(photo.id, photo.filename))
+            .map(photos::view)
             .toList();
     return InventoryViews.item(item, null, pictures);
   }

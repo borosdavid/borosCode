@@ -453,3 +453,8 @@ dialog .actions { justify-content: flex-end; }
     .cards[data-view="gallery"] .card-actions { padding: .5rem; gap: .2rem; justify-content: flex-start; }
     .cards[data-view="gallery"] .card-actions > * { padding-inline: .55rem; }
 }
+
+.photo-size { display: block; color: var(--muted); font-size: .85em; }
+.original-photo-frame img { display: block; width: auto; max-width: 100%; max-height: 65vh; margin: auto; }
+.read-only-editor :is([type="file"], [type="submit"], [data-complete], #photo-help) { display: none; }
+.read-only-editor :is(input, select, textarea):disabled { opacity: 1; color: inherit; }

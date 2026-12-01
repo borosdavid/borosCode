@@ -44,6 +44,7 @@ class OfflineInventory {
   private final JdbcTemplate db;
   private final ItemRepository items;
   private final PhotoRepository photos;
+  private final Photos files;
   private final Ledger ledger;
   private final Actions actions;
 
@@ -51,11 +52,13 @@ class OfflineInventory {
       JdbcTemplate db,
       ItemRepository items,
       PhotoRepository photos,
+      Photos files,
       Ledger ledger,
       Actions actions) {
     this.db = db;
     this.items = items;
     this.photos = photos;
+    this.files = files;
     this.ledger = ledger;
     this.actions = actions;
   }
@@ -157,10 +160,7 @@ class OfflineInventory {
         photos.findByItemIdInOrderByPositionAscIdAsc(ids).stream()
             .collect(
                 Collectors.groupingBy(
-                    photo -> photo.itemId,
-                    Collectors.mapping(
-                        photo -> new InventoryViews.PhotoView(photo.id, photo.filename),
-                        Collectors.toList())));
+                    photo -> photo.itemId, Collectors.mapping(files::view, Collectors.toList())));
     return entries.stream()
         .map(item -> InventoryViews.item(item, null, byItem.getOrDefault(item.id, List.of())))
         .sorted(Comparator.comparing(InventoryViews.ItemView::id))

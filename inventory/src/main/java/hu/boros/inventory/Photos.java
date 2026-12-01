@@ -104,7 +104,17 @@ public class Photos {
       if (remove(entry.id)) cleanup.deleteById(entry.id);
   }
 
-  boolean exists(String id) {
-    return photoRecords.existsById(id);
+  InventoryViews.PhotoView view(PhotoEntity photo) {
+    Long bytes = null;
+    try {
+      bytes = Files.size(path(photo.id, false));
+    } catch (IOException ignored) {
+      // The row may survive a missing file on an older installation.
+    }
+    return new InventoryViews.PhotoView(photo.id, photo.filename, bytes);
+  }
+
+  PhotoEntity record(String id) {
+    return photoRecords.findById(id).orElseThrow(() -> new ResponseStatusException(NOT_FOUND));
   }
 }
