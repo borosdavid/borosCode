@@ -2,13 +2,13 @@
 
 **Frissítve:** 2026-12-01. Ez a `main` ágon karbantartott állapotfelvétel, nem élő szervermonitor és nem a `main` kódjának funkciólistája.
 
-## Otthontár 02–03 – Automatikus előnézet és jóváhagyott feltöltés – 2026-12-01
+## Otthontár 02 – Automatikus offline előnézetek a leltárban – 2026-12-01
 
-A telepített mobilapp minden elérhető hálózaton automatikusan letölti és helyben tárolja az előnézeteket. Az eredeti fájlméret a tárgyadatlapon offline is látható, az eredeti kép online megtekinthető vagy külön letölthető. A letöltési kapcsoló és a külön offline letöltési beállítások kikerülnek. A 03-ban az offline adatok és fotók helyben maradnak. Bármilyen internetkapcsolat visszatérésekor a várható adatmennyiség kijelzése után az app jóváhagyást kér a feltöltéshez. A megvalósítás kiinduló állapota a [dev `720ee07`](https://github.com/borosdavid/borosCode/commit/720ee0797e5dbe81ece829b326c9ead90237e309). Az új felületi és szinkronkövetelmények tervezettek. [02](https://github.com/borosdavid/borosCode-knowledge/blob/main/projects/otthontar/prompts/02-TELJES-OFFLINE-LELTAR-ELOZETEK.md) · [03](https://github.com/borosdavid/borosCode-knowledge/blob/main/projects/otthontar/prompts/03-OFFLINE-MODOSITAS-KAMERA-SZINKRON.md)
+**Státusz: Fejlesztés alatt.** A módosított 02 megvalósítása elkészült a [`dev` ágon](https://github.com/borosdavid/borosCode/commit/e60f652a739cc29aea7eb8a213e7d4b22db10aa5). A telepített iPhone-os és androidos PWA a megszokott leltárban bármely működő internetkapcsolaton automatikusan tölti és tárolja a kis előnézeteket. Offline ugyanaz a lista, kereső, szűrők, adatlap és galéria használható. Az adatlap az eredeti fájlméretet offline is megmutatja, az eredeti kép online külön megnyitható vagy letölthető. A külön offline menü megszűnt. A 02-ben offline a leltár olvasható. [02-es prompt](https://github.com/borosdavid/borosCode-knowledge/blob/main/projects/otthontar/prompts/02-TELJES-OFFLINE-LELTAR-ELOZETEK.md)
 
-## Otthontár 02 – Automatikus offline leltár a közös felületen – 2026-12-01
+**Automatikus ellenőrzés.** A helyi Maven-tesztek, valamint a GitHub Chromium- és Edge-próbája sikeres. A böngészőteszt az automatikus frissítést, a megszakítás utáni folytatást, a képek kezelését és az offline keresést 5000 tételig ellenőrizte. [GitHub Actions](https://github.com/borosdavid/borosCode/actions/runs/46615475111)
 
-A közös leltárnézet és a telepített mobilapp offline hatóköre a műszaki kiindulópont. A mobilnetes kapcsolóra és a felküldés automatikus indítására vonatkozó korábbi döntést a fenti jóváhagyott működés váltja fel.
+**Kézi próba.** A telepített PWA kipróbálása valódi iPhone-on és Androidon a védett dev HTTPS-példányon nyitott. A 03 offline tárgy- és fotómentése, illetve a feltöltés előtti méretkijelzés és jóváhagyás a következő fázis. [Kézi próbamenet](https://github.com/borosdavid/borosCode/blob/e60f652a739cc29aea7eb8a213e7d4b22db10aa5/docs/offline-leltar-02.md) · [03-as prompt](https://github.com/borosdavid/borosCode-knowledge/blob/main/projects/otthontar/prompts/03-OFFLINE-MODOSITAS-KAMERA-SZINKRON.md)
 
 ## Otthontár 02 – Offline leltár és előnézetek – 2026-11-30
 
