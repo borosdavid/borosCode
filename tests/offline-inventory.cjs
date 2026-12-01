@@ -87,7 +87,11 @@ function offlineFixture() {
 async function untilStored(page, predicate, expected, timeout = 30000) {
     const deadline = Date.now() + timeout;
     while (Date.now() < deadline) {
-        if (await page.evaluate(predicate, expected)) return;
+        try {
+            if (await page.evaluate(predicate, expected)) return;
+        } catch (error) {
+            if (!/Execution context was destroyed|Cannot find context|OfflineInventoryStore is not defined/.test(error.message)) throw error;
+        }
         await new Promise(resolve => setTimeout(resolve, 150));
     }
     assert.fail('Timed out waiting for the offline database.');
@@ -125,12 +129,15 @@ async function checkOffline(browser, origin, fixture) {
         await page.locator('.card-thumb img[src^="blob:"]').waitFor();
         await page.getByRole('link', {name:'Adatlap'}).click();
         await page.getByRole('heading', {name:'Offline állólámpa'}).waitFor();
-        await page.locator('#gallery img[src^="blob:"]').nth(1).waitFor();
+        const secondPreview = page.locator('#gallery figure').nth(1);
+        await secondPreview.scrollIntoViewIfNeeded();
+        await secondPreview.locator('img[src^="blob:"]').waitFor();
         assert.equal(await page.locator('.photo-size').first().textContent(), '2,5 MB');
         assert.equal(await page.getByRole('button', {name:'Eredeti megtekintése'}).count(), 0);
         assert.equal(await page.getByRole('button', {name:'Mentés', exact:true}).count(), 0);
         await page.reload();
-        await page.locator('#gallery img[src^="blob:"]').nth(1).waitFor();
+        await secondPreview.scrollIntoViewIfNeeded();
+        await secondPreview.locator('img[src^="blob:"]').waitFor();
         assert.equal(new URL(page.url()).pathname, new URL(origin + '/leltar/' + fixture.itemId).pathname);
 
         await context.setOffline(false);
