@@ -1634,7 +1634,17 @@ class PersistenceIT {
     String placeOperation = prefix + UUID.randomUUID();
     String originalCursor = offline("/snapshot?limit=1").get("cursor").asText();
     var location =
-        Map.of("format", 1, "device", device, "id", place, "place", Map.of("name", name));
+        Map.of(
+            "format",
+            1,
+            "device",
+            device,
+            "id",
+            place,
+            "version",
+            0,
+            "place",
+            Map.of("name", name));
     assertStatus(200, post(placeOperation, location));
     assertStatus(200, post(placeOperation, location));
     assertEquals(place, placeId(name));
@@ -1669,6 +1679,16 @@ class PersistenceIT {
     assertFalse(containsId(get("/api/items"), id));
     assertStatus(204, stage(first, "első-offline.jpg", jpeg));
     assertStatus(204, stage(second, "második-offline.jpg", jpeg));
+    String incomplete =
+        rows("select photo_id from pending_photo_upload where upload_id='" + first + "'")
+            .getFirst()
+            .get("photo_id")
+            .toString();
+    Files.delete(context.getBean(Photos.class).path(incomplete, true));
+    var damaged = post(creation, payload);
+    assertStatus(409, damaged);
+    assertEquals("PHOTO_UPLOAD_MISSING", json.readTree(damaged.body()).get("code").asText());
+    assertStatus(204, stage(first, "első-offline.jpg", jpeg));
     payload.put("photoOrder", List.of(second));
     assertStatus(422, post(creation, payload));
     assertFalse(containsId(get("/api/items"), id));

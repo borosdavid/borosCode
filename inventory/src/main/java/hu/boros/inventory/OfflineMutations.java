@@ -4,7 +4,6 @@ import static hu.boros.inventory.Ledger.require;
 import static org.springframework.http.HttpStatus.*;
 
 import jakarta.persistence.EntityManager;
-import java.nio.file.Files;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.*;
@@ -172,11 +171,6 @@ class OfflineMutations {
                     : uploads.take(account, uploaded);
             for (int i = 0; i < prepared.size(); i++) {
               String photo = prepared.get(i).id();
-              if (!Files.isRegularFile(ledger.photos.path(photo, false))
-                  || !Files.isRegularFile(ledger.photos.path(photo, true))) {
-                throw new ResponseStatusException(
-                    SERVICE_UNAVAILABLE, "A feltöltött fotó nem érhető el.");
-              }
               mapping.put(uploaded.get(i).toString(), photo);
             }
             return prepared;

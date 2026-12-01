@@ -41,6 +41,10 @@ public class Photos {
     return root.resolve(UUID.fromString(id) + (small ? ".small.jpg" : ".jpg"));
   }
 
+  boolean stagedFilesExist(String id) {
+    return Files.isRegularFile(path(id, false)) && Files.isRegularFile(path(id, true));
+  }
+
   static void validate(MultipartFile file) {
     String name = file.getOriginalFilename();
     Ledger.require(
@@ -74,7 +78,9 @@ public class Photos {
       var result = client.send(req, HttpResponse.BodyHandlers.ofByteArray());
       if (result.statusCode() == 422)
         throw new ResponseStatusException(UNPROCESSABLE_ENTITY, "Érvénytelen JPG: " + name);
-      if (result.statusCode() != 200) throw new IOException("HTTP " + result.statusCode());
+      if (result.statusCode() != 200 || result.body().length == 0) {
+        throw new IOException("Érvénytelen előnézet, HTTP " + result.statusCode());
+      }
       Files.write(path(id, false), original, StandardOpenOption.CREATE_NEW);
       Files.write(path(id, true), result.body(), StandardOpenOption.CREATE_NEW);
       return id;
