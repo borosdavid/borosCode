@@ -162,7 +162,8 @@ public class Web {
   ResponseEntity<FileSystemResource> photo(
       @PathVariable UUID id,
       @PathVariable String size,
-      @RequestParam(defaultValue = "false") boolean download) {
+      @RequestParam(defaultValue = "false") boolean download,
+      @RequestParam(defaultValue = "1") int sequence) {
     if (!Set.of("small", "original").contains(size)) {
       throw new ResponseStatusException(HttpStatus.NOT_FOUND);
     }
@@ -175,7 +176,7 @@ public class Web {
           HttpHeaders.CONTENT_DISPOSITION,
           ContentDisposition.attachment()
               .filename(
-                  photo.filename.replaceAll("[\\p{Cntrl}/\\\\]", "_"),
+                  Photos.downloadName(photo.filename, Math.max(1, sequence)),
                   java.nio.charset.StandardCharsets.UTF_8)
               .build()
               .toString());

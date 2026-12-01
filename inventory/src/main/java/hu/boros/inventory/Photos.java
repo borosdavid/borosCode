@@ -110,6 +110,17 @@ public class Photos {
       if (remove(entry.id)) cleanup.deleteById(entry.id);
   }
 
+  static String downloadName(String stored, int sequence) {
+    String safe = stored.replaceAll("[\\p{Cc}\\p{Cf}<>:\"/\\\\|?*]", "_").replaceAll("[ .]+$", "");
+    if (safe.isBlank()) safe = "fotó.jpg";
+    if (safe.matches("(?i)^(con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(?:\\..*)?$"))
+      safe = "_" + safe;
+    if (sequence == 1) return safe;
+    int extension = safe.lastIndexOf('.');
+    if (extension <= 0) extension = safe.length();
+    return safe.substring(0, extension) + " (" + sequence + ")" + safe.substring(extension);
+  }
+
   InventoryViews.PhotoView view(PhotoEntity photo) {
     Long bytes = null;
     try {

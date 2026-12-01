@@ -432,6 +432,35 @@ class PersistenceIT {
   }
 
   @Test
+  void downloadsThePrivateOriginalWithTheNumberedUtf8AttachmentName() throws Exception {
+    var item = saved(draft(), upload("árvíz.jpg"), upload("árvíz.jpg"));
+    String id = item.get("photos").get(1).get("id").asText();
+    String route = "/api/photos/" + id + "/original";
+    var original = request("GET", route, null);
+    assertStatus(200, original);
+    assertTrue(original.headers().firstValue("Content-Disposition").isEmpty());
+    var attachment = request("GET", route + "?download=true&sequence=3", null);
+    assertStatus(200, attachment);
+    assertArrayEquals(Files.readAllBytes(photoRoot.resolve(id + ".jpg")), attachment.body());
+    var disposition =
+        org.springframework.http.ContentDisposition.parse(
+            attachment.headers().firstValue("Content-Disposition").orElseThrow());
+    assertTrue(disposition.isAttachment());
+    assertEquals("árvíz (3).jpg", disposition.getFilename());
+    assertEquals("no-store", attachment.headers().firstValue("Cache-Control").orElseThrow());
+    assertEquals("_CON.jpg", Photos.downloadName("CON.jpg", 1));
+    assertEquals("út_vonal (2).jpg", Photos.downloadName("út/vonal.jpg", 2));
+    assertStatus(
+        401,
+        HttpClient.newHttpClient()
+            .send(
+                HttpRequest.newBuilder(URI.create(origin + route + "?download=true")).GET().build(),
+                HttpResponse.BodyHandlers.ofByteArray()));
+    Files.delete(photoRoot.resolve(id + ".jpg"));
+    assertStatus(404, request("GET", route + "?download=true", null));
+  }
+
+  @Test
   void rollsBackMetadataPhotosAndVersionAfterImagingOrCoverFailures() throws Exception {
     var draft = draft();
     saved(draft);

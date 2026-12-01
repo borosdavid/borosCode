@@ -214,6 +214,8 @@ async function checkOffline(browser, origin, fixture) {
         await page.getByRole('button', {name:'Bezárás'}).click();
         assert.equal(fixture.requests.filter(row => row.type === 'original').length, 0);
         assert.equal(await page.locator('.photo-size').first().textContent(), '2,5 MB');
+        const downloadAll = page.getByRole('button', {name:'Összes eredeti kép letöltése'});
+        assert.ok(await downloadAll.isDisabled());
         assert.equal(await page.getByRole('button', {name:'Eredeti megtekintése'}).count(), 0);
         assert.ok(await page.getByRole('button', {name:'Mentés', exact:true}).first().isEnabled());
         await page.reload();
@@ -222,6 +224,7 @@ async function checkOffline(browser, origin, fixture) {
         assert.equal(new URL(page.url()).pathname, new URL(origin + '/leltar/' + fixture.itemId).pathname);
 
         await reconnect();
+        await page.locator('[data-download-all]:enabled').waitFor();
         await page.getByRole('button', {name:'Eredeti megtekintése'}).first().click();
         await page.locator('#original-photo img[src^="blob:"]').waitFor();
         assert.equal(fixture.requests.filter(row => row.type === 'original').length, 1);

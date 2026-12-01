@@ -120,6 +120,14 @@
         </fieldset>
         <fieldset class="photo-panel">
             <legend>Fotók</legend>
+            <div class="wide" data-original-downloads hidden>
+                <div class="actions">
+                    <button type="button" class="primary" data-download-all>Összes eredeti kép letöltése</button>
+                    <span data-download-size></span>
+                </div>
+                <p data-download-status role="status" hidden></p>
+                <ul data-download-extra hidden></ul>
+            </div>
             <div id="gallery" class="gallery wide"></div>
             <label>Fotók kiválasztása<input id="picker" type="file" accept="image/*,.heic,.heif" multiple aria-describedby="photo-help"></label>
             <label>Fotó készítése<input id="camera" type="file" accept="image/*" capture="environment" aria-describedby="photo-help"></label>

@@ -82,6 +82,41 @@ function photoSize(bytes) {
     return new Intl.NumberFormat('hu-HU', {maximumFractionDigits:2}).format(value) + ' ' + unit;
 }
 
+function originalDownloads(photos) {
+    const key = name => name.normalize('NFC').toLowerCase();
+    const names = photos.map(photo => {
+        let name = photo.filename.replace(/[\p{Cc}\p{Cf}<>:"/\\|?*]/gu, '_').replace(/[ .]+$/u, '');
+        if (!name.trim()) name = 'fotó.jpg';
+        if (/^(con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(?:\..*)?$/iu.test(name)) name = '_' + name;
+        return name;
+    });
+    const reserved = new Set(names.map(key));
+    const used = new Set();
+    const next = new Map();
+    return photos.map((photo, index) => {
+        const name = names[index];
+        const canonical = key(name);
+        let sequence = 1, filename = name;
+        if (used.has(canonical)) {
+            const dot = name.lastIndexOf('.');
+            const split = dot > 0 ? dot : name.length;
+            sequence = next.get(canonical) || 2;
+            do {
+                filename = name.slice(0, split) + ' (' + sequence + ')' + name.slice(split);
+                if (!reserved.has(key(filename)) && !used.has(key(filename))) break;
+                sequence++;
+            } while (true);
+            next.set(canonical, sequence + 1);
+        }
+        used.add(key(filename));
+        const href = appUrl('api/photos/' + encodeURIComponent(photo.id) + '/original?download=true'
+            + (sequence === 1 ? '' : '&sequence=' + sequence));
+        return {...photo, filename, href};
+    });
+}
+
+const canDownloadOriginals = () => !readOnly() && navigator.onLine;
+
 const photoDialog = document.querySelector('#original-photo');
 const photoFrame = photoDialog.querySelector('.original-photo-frame');
 let photoRequest, photoUrl;
@@ -449,7 +484,7 @@ function confirmPhotoWifi() {
     });
 }
 
-function editor(item) {
+function editor(item, currentServerPhotos) {
     OfflineInventory.releasePreviews(content.querySelector('#gallery'));
     content.replaceChildren(document.querySelector('#editor').content.cloneNode(true));
     const form=content.querySelector('form'), fields=form.elements;
@@ -473,6 +508,29 @@ function editor(item) {
     let pending = (saved?.photos || []).map(photo => ({...photo, original:photo.file,
         label:photo.filename, src:URL.createObjectURL(photo.preview)}));
     let photos = (item.photos || []).filter(photo => !pending.some(p => p.key === photo.id));
+    let serverPhotos = currentServerPhotos ?? (saved ? saved.base?.photos || [] : photos);
+    const downloads = form.querySelector('[data-original-downloads]');
+    const downloadAll = downloads.querySelector('[data-download-all]');
+    const downloadSize = downloads.querySelector('[data-download-size]');
+    const downloadStatus = downloads.querySelector('[data-download-status]');
+    const extraLinks = downloads.querySelector('[data-download-extra]');
+    function reportDownload(text) {
+        downloadStatus.textContent = text;
+        downloadStatus.hidden = !text;
+    }
+    function downloadLink(photo) {
+        const link = document.createElement('a');
+        link.className = 'button';
+        link.href = photo.href;
+        link.download = photo.filename;
+        link.textContent = 'Letöltés';
+        link.addEventListener('click', event => {
+            if (canDownloadOriginals()) return;
+            event.preventDefault();
+            reportDownload('Az eredeti képek letöltéséhez kapcsolat kell az Otthontár szerverével.');
+        });
+        return link;
+    }
     let order = (item.photos || []).map(photo => photo.id);
     let removed = new Set(saved?.payload.removedPhotos || []);
     const editorWritable = () => canEdit() && (!item.trashed || Boolean(saved?.payload.draft)) && OfflineOutbox.editable(expected) && !shownConflict;
@@ -499,6 +557,32 @@ function editor(item) {
         const all = [...photos.map(photo => ({key:photo.id, label:photo.filename, bytes:photo.originalBytes})), ...pending];
         const rows = order.map(id => all.find(photo => photo.key === id)).filter(Boolean);
         if(!rows.some(r=>r.key===cover)) cover=rows[0]?.key||'';
+        const savedById = new Map(serverPhotos.map(photo => [photo.id, photo]));
+        const displayed = rows.filter(row => savedById.has(row.key)).map(row => savedById.get(row.key));
+        const displayedIds = new Set(displayed.map(photo => photo.id));
+        const originals = originalDownloads([...displayed, ...serverPhotos.filter(photo => !displayedIds.has(photo.id))]);
+        const originalById = new Map(originals.map(photo => [photo.id, photo]));
+        const online = canDownloadOriginals();
+        downloads.hidden = !originals.length;
+        downloadAll.disabled = !online || !originals.length;
+        const knownBytes = originals.map(photo => photo.originalBytes)
+            .filter(bytes => Number.isSafeInteger(bytes) && bytes >= 0);
+        const total = knownBytes.reduce((sum, bytes) => sum + bytes, 0);
+        downloadSize.textContent = originals.length + ' kép · ' + (knownBytes.length === originals.length
+            ? photoSize(total)
+            : knownBytes.length ? 'Legalább ' + photoSize(total) + ' · néhány fájl mérete ismeretlen'
+            : 'A teljes fájlméret nem elérhető');
+        reportDownload(online || !originals.length ? '' : 'Az eredeti képek letöltéséhez kapcsolat kell az Otthontár szerverével.');
+        const links = new Map();
+        downloadAll.onclick = () => {
+            if (!canDownloadOriginals()) {
+                reportDownload('Az eredeti képek letöltéséhez kapcsolat kell az Otthontár szerverével.');
+                return;
+            }
+            // Keep every direct download in the click's user activation.
+            for (const photo of originals) links.get(photo.id).click();
+            reportDownload('A letöltési kéréseket átadtuk a böngészőnek. Az egyes képeket külön is letöltheted.');
+        };
         const host = form.querySelector('#gallery');
         OfflineInventory.releasePreviews(host);
         host.replaceChildren();
@@ -563,12 +647,13 @@ function editor(item) {
                     view.type = 'button';
                     view.textContent = 'Eredeti megtekintése';
                     view.onclick = () => viewOriginal(row);
-                    const download = document.createElement('a');
-                    download.className = 'button';
-                    download.href = appUrl('api/photos/' + encodeURIComponent(row.key) + '/original?download=true');
-                    download.download = row.label;
-                    download.textContent = 'Letöltés';
-                    controls.append(view, download);
+                    controls.append(view);
+                    const original = originalById.get(row.key);
+                    if (online && original) {
+                        const link = downloadLink(original);
+                        links.set(row.key, link);
+                        controls.append(link);
+                    }
                 }
                 figure.append(controls);
             }
@@ -582,12 +667,24 @@ function editor(item) {
             }
             host.append(figure);
         }
+        extraLinks.replaceChildren();
+        if (online) {
+            for (const photo of originals.filter(photo => !links.has(photo.id))) {
+                const link = downloadLink(photo);
+                links.set(photo.id, link);
+                const entry = document.createElement('li');
+                entry.append(photo.filename + ' · ' + photoSize(photo.originalBytes) + ' ', link);
+                extraLinks.append(entry);
+            }
+        }
+        extraLinks.hidden = !extraLinks.children.length;
         if (OfflineInventory.enabled) OfflineInventory.localPreviews(host, !readOnly());
     }
     const readonlyFields = new Set();
-    updateEditorMode = () => {
+    updateEditorMode = freshPhotos => {
+        if (freshPhotos !== undefined) serverPhotos = freshPhotos;
         for (const field of form.querySelectorAll('input, select, textarea, button')) {
-            if (!editorWritable() && !field.disabled && !field.closest('#conflict, #gallery')) {
+            if (!editorWritable() && !field.disabled && !field.closest('#conflict, #gallery, [data-original-downloads]')) {
                 field.disabled = true;
                 readonlyFields.add(field);
             }
@@ -633,6 +730,7 @@ function editor(item) {
     form.querySelector('#camera').onchange=selectPhotos;
     async function conflict() {
         const fresh=await api('items/'+id);
+        serverPhotos = fresh.photos;
         const panel=form.querySelector('#conflict');panel.hidden=false;
         if (fresh.trashed) {
             if (!saved || !confirm(`A szerveren a tárgy a Lomtárban van: ${fresh.name}.\nVisszaállítod, és átnézed a telefonon mentett módosításokat?`)) {
@@ -943,6 +1041,15 @@ async function showInventory(target, status) {
     let data, entries = [];
     if (target === 'online') {
         const signal = AbortSignal.timeout(10000);
+        const onlineItem = async () => {
+            const local = queued(page);
+            if (['uj','helyszinek','beallitasok'].includes(page) || (local && !local.base?.version)) return null;
+            try { return await api('items/' + page, {signal}); }
+            catch (error) {
+                if (local && error.status === 404) return null;
+                throw error;
+            }
+        };
         try {
             const account = await AccountAuth.init({signal});
             if (OfflineInventory.enabled) {
@@ -952,7 +1059,7 @@ async function showInventory(target, status) {
             const [locations, choices, view] = await Promise.all([
                 api('places', {signal}), api('actions', {signal}),
                 lists.has(page) ? api('items?trash=' + trash, {signal})
-                    : ['uj','helyszinek','beallitasok'].includes(page) || queued(page) ? null : api('items/' + page, {signal})
+                    : onlineItem()
             ]);
             data = {places:locations, actions:choices, item:view, rows:lists.has(page) ? view : null};
         } catch (error) {
@@ -968,6 +1075,7 @@ async function showInventory(target, status) {
     }
     if (revision !== loadRevision) return;
     availability = target;
+    const serverPhotos = target === 'online' ? data?.item?.photos || [] : undefined;
     if (OfflineInventory.enabled) data = OfflineOutbox.merge(data, query, target === 'online');
     drawOutbox(entries);
     content.hidden = false;
@@ -982,7 +1090,7 @@ async function showInventory(target, status) {
         setOfflineStatus('');
     }
     if (dirty() && content.querySelector('#itemform')) {
-        updateEditorMode();
+        updateEditorMode(serverPhotos);
         return;
     }
     if (target === 'online' && document.body.dataset.offlineShell === 'true'
@@ -1000,7 +1108,7 @@ async function showInventory(target, status) {
     ({places, actions} = data);
     if (lists.has(page)) { dirty = () => false; await list(filters, data.rows); }
     else if (['helyszinek','beallitasok'].includes(page)) showPlaces();
-    else editor(page === 'uj' ? {} : data.item);
+    else editor(page === 'uj' ? {} : data.item, serverPhotos);
 }
 
 (async () => {
@@ -1027,6 +1135,9 @@ async function showInventory(target, status) {
         });
     }
 })();
+if (!OfflineInventory.enabled) {
+    for (const event of ['online','offline']) window.addEventListener(event, () => updateEditorMode());
+}
 document.querySelector('#logout-form')?.addEventListener('submit',event=>{
     if(dirty()&&!confirm('A nyitott, még nem mentett módosítások és fotók elvesznek. Biztosan kijelentkezel?'))event.preventDefault();
 });
