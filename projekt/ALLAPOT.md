@@ -2,6 +2,14 @@
 
 **Frissítve:** 2026-12-01. Ez a `main` ágon karbantartott állapotfelvétel, nem élő szervermonitor és nem a `main` kódjának funkciólistája.
 
+## Otthontár 06 – Eredeti tárgyfotók letöltése – 2026-12-01
+
+**Státusz: Fejlesztés alatt.** A `dev` tárgyadatlapjáról az összes mentett eredeti kép külön fájlként tölthető le. A felület összesíti az ismert méreteket, sorszámozza az ütköző neveket és megőrzi a képenkénti letöltést. [Dev-commit](https://github.com/borosdavid/borosCode/commit/4ea5edc3c6b7dc09cac32b7683839c3b2ff47cec)
+
+**Ellenőrzés.** A 25 helyi Maven-teszt, a Chromium- és Edge-PWA-futás és mindhárom MySQL-verzió integrációs tesztje sikeres. A böngészős próba három letöltött eredeti SHA-256 összegét, az ékezetes és ütköző fájlneveket, a képenkénti letöltést, a piszkozat megőrzését és az offline jelzést ellenőrizte. [GitHub Actions](https://github.com/borosdavid/borosCode/actions/runs/46649310503)
+
+**Hátralévő.** A valódi iPhone-os és androidos böngésző- és PWA-próbát, valamint a 04-es átvételi ellenőrzéseket a felhasználó kérésére a tervezett szerverfrissítések után folytatjuk. [Próbamenet](https://github.com/borosdavid/borosCode/blob/4ea5edc3c6b7dc09cac32b7683839c3b2ff47cec/docs/fotoletoltes-06.md)
+
 ## Otthontár 03 – Offline szerkesztés és jóváhagyott szinkron – 2026-12-01
 
 **Státusz: Fejlesztés alatt.** A telepített PWA-ban tárgyat és helyszínt lehet létrehozni és szerkeszteni. A helyi sor megőrzi a lomtárműveletet, a költöztetést, az eladás adatait, az eredeti JPEG-eket és az előnézeteket. A felhasználó a becsült adatmennyiség kijelzése után hagyja jóvá a feltöltést. Van Wi-Fi-feltétel, ütközésfeloldás és visszaimportálható mentés. [Dev-commit](https://github.com/borosdavid/borosCode/commit/a682cf162e51761fb204607e98ad8128d4edc4fb)

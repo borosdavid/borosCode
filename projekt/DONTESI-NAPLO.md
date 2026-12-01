@@ -31,6 +31,7 @@ Hiteles forrás: a `main` ág. A napló az elfogadott irányokat és a még eld�
 | D-023 | Egységes Otthontár-promptazonosítók | Felhasználói kérés alapján rendezve | 2026-11-30 |
 | D-024 | Offline leltár a közös leltárnézetben | A felületi és mobilos hatókör elfogadva, a hálózati kapcsolót és a felküldést D-025 pontosítja | 2026-12-01 |
 | D-025 | Automatikus fotóelőnézet és jóváhagyott offline feltöltés | Elfogadott fejlesztési követelmény | 2026-12-01 |
+| D-026 | A 06-os fotóletöltés előrevétele és a 04-es ellenőrzések időzítése | Felhasználói döntés | 2026-12-01 |
 
 ## D-001 – Fejlesztési és tesztágak
 
@@ -299,3 +300,7 @@ A felhasználó kérésére az offline böngészés a meglévő leltárnézetbő
 A telepített mobilapp minden elérhető hálózaton automatikusan letölti és helyben tárolja az előnézeteket. Az eredeti fájlméret a tárgyadatlapon offline is látható, az eredeti kép online megtekinthető vagy külön letölthető. A letöltési kapcsoló és a külön offline letöltési beállítások kikerülnek. A 03-ban az offline adatok és fotók helyben maradnak. Bármilyen internetkapcsolat visszatérésekor a várható adatmennyiség kijelzése után az app jóváhagyást kér a feltöltéshez. A korábbi 100 MB feletti Wi-Fi-feltétel a tényleges fotófeltöltéshez továbbra is szerepel a 03-ban. [Tudástár döntése](https://github.com/borosdavid/borosCode-knowledge/blob/main/knowledge/DONTESI_NAPLO.md#2026-12-01--automatikus-előnézet-jóváhagyott-offline-feltöltés)
 
 A 03 fiókonkénti helyi műveleti sort és tartós szerveroldali nyugtát használ a meglévő képenkénti előfeltöltés és a közös V9 változásnapló mellett. A nyugta a közzétett szerveroldali fotóazonosítókat és fájlméreteket kapcsolja az elfogadott művelethez. [Megvalósítás és próbamenet](https://github.com/borosdavid/borosCode/blob/a682cf162e51761fb204607e98ad8128d4edc4fb/docs/offline-szerkesztes-03.md)
+
+## D-026 – A 06-os fotóletöltés előrevétele
+
+Dávid kérésére az önálló 06-os fotóletöltési fejlesztés előbbre kerül. A 04-es átvételi ellenőrzéseket a tervezett szerverfrissítések után folytatjuk. A készülékpróbák elfogadási feltételei továbbra is szerepelnek a promptban. [Fotóletöltés megvalósítása](https://github.com/borosdavid/borosCode/commit/4ea5edc3c6b7dc09cac32b7683839c3b2ff47cec)
