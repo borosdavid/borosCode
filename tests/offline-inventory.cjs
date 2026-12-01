@@ -1,4 +1,5 @@
 const assert = require('node:assert/strict');
+const {randomUUID} = require('node:crypto');
 
 function offlineFixture() {
     const cursor = number => number + ':00000000-0000-0000-0000-00000000000' + number;
@@ -14,7 +15,7 @@ function offlineFixture() {
     const places = [{id:'place-1', name:'Lakás'}, {id:'place-2', name:'Raktár'}];
     const actions = [{id:'KEEP', name:'Megtartás', kind:'CUSTOM', active:true}];
     const requests = [];
-    let jpeg, revision, missing, largeTotal;
+    let jpeg, revision, missing, largeTotal, editing;
 
     function reset(image) {
         revision = 1;
@@ -22,18 +23,84 @@ function offlineFixture() {
         jpeg = image;
         requests.length = 0;
         largeTotal = 0;
+        editing = null;
     }
 
-    function handle(req, res, route, params) {
+    async function handle(req, res, route, params) {
         if (!jpeg) return false;
         const json = result => { res.writeHead(200, {'Content-Type':'application/json'}); res.end(JSON.stringify(result)); };
+        if (editing && req.method === 'PUT' && route.startsWith('/api/items/uploads/')) {
+            assert.equal(req.headers['x-otthontar-user'], 'account-1');
+            if (editing.rejectPhoto) {
+                editing.rejectPhoto = false;
+                req.resume();
+                res.writeHead(413, {'Content-Type':'application/problem+json'});
+                res.end(JSON.stringify({detail:'A próba során a fotófeltöltés 413-at kapott.'}));
+                return true;
+            }
+            for await (const chunk of req) assert.ok(chunk.length);
+            editing.staged.add(route.split('/').at(-1));
+            editing.transfers++;
+            res.writeHead(204); res.end(); return true;
+        }
+        if (editing && req.method === 'POST' && route.startsWith('/api/offline/v1/mutations/')) {
+            assert.equal(req.headers['x-csrf-token'], 'fixture-token');
+            let raw = '';
+            for await (const chunk of req) raw += chunk.toString();
+            const value = JSON.parse(raw);
+            const operation = route.split('/').at(-1);
+            editing.writes++;
+            const problem = (code, detail) => {
+                res.writeHead(409, {'Content-Type':'application/problem+json'});
+                res.end(JSON.stringify({code, detail})); return true;
+            };
+            if (editing.receipts.has(operation)) {
+                json(editing.receipts.get(operation)); return true;
+            }
+            const old = editing.items.get(value.id);
+            if (old && old.version !== value.version) return problem('STALE', 'Szerveroldali verzióütközés');
+            if (value.uploads?.some(id => !editing.staged.has(id))) return problem('PHOTO_UPLOAD_MISSING', 'Hiányzó fotó');
+            const photos = Object.fromEntries((value.uploads || []).map(id => [id, randomUUID()]));
+            const draft = value.draft;
+            const row = {...old, id:value.id, version:value.version + 1};
+            if (draft) Object.assign(row, {name:draft.name, description:draft.description,
+                status:draft.status, asking:draft.asking, location_id:draft.location, action_id:draft.actionId,
+                destination_id:draft.destination, cover:draft.cover?.startsWith('new:')
+                    ? photos[value.uploads[Number(draft.cover.slice(4))]] : draft.cover,
+                photos:value.photoOrder.map(id => old?.photos.find(photo => photo.id === id)
+                    || {id:photos[id], filename:'teszt.jpg', originalBytes:jpeg.length})});
+            row.trashed = value.trashed ?? row.trashed ?? false;
+            const receipt = {format:1, operation, item:row, photos};
+            editing.items.set(value.id, row);
+            editing.receipts.set(operation, receipt);
+            revision++;
+            if (editing.drop) {
+                editing.drop = false;
+                res.writeHead(200, {'Content-Type':'application/json', 'Content-Length':100});
+                res.write('{', () => res.destroy());
+            } else json(receipt);
+            return true;
+        }
+        if (editing && route === '/api/items') {
+            json([...editing.items.values()].filter(row => row.trashed === (params.get('trash') === 'true')));
+            return true;
+        }
+        if (editing && route.startsWith('/api/items/')) {
+            const row = editing.items.get(route.split('/').at(-1));
+            if (row) json(row);
+            else { res.writeHead(404); res.end(); }
+            return true;
+        }
         if (route.startsWith('/api/offline/v1/')) {
             const type = route.split('/').at(-1);
             const after = params.get('after');
             requests.push({type, after});
             assert.equal(req.headers['x-otthontar-user'], 'account-1');
             let page;
-            if (type === 'snapshot' && largeTotal) {
+            if (editing) {
+                const items = [...editing.items.values()];
+                page = {items, total:type === 'snapshot' ? items.length : null, next:null};
+            } else if (type === 'snapshot' && largeTotal) {
                 const start = after ? Number(after.slice(-12)) : 0;
                 const end = Math.min(start + 50, largeTotal);
                 const items = Array.from({length: end - start}, (_, i) => {
@@ -65,7 +132,7 @@ function offlineFixture() {
         if (route === '/api/items/' + main.id) { json(revision === 1 ? main : moved); return true; }
         if (route === '/api/places') { json(places); return true; }
         if (route === '/api/actions') { json(actions); return true; }
-        const photo = route.match(/^\/api\/photos\/(offline-[^/]+)\/(small|original)$/);
+        const photo = route.match(/^\/api\/photos\/(offline-[^/]+|[0-9a-f-]{36})\/(small|original)$/);
         if (!photo) return false;
         requests.push({type:photo[2], id:photo[1]});
         if (photo[1] === missing) { res.writeHead(404); res.end(); return true; }
@@ -77,7 +144,11 @@ function offlineFixture() {
     }
 
     return {
-        reset, handle, requests, itemId:main.id, trashId:trash.id,
+        reset, handle, requests, edit:() => {
+            missing = null;
+            editing = {items:new Map([[main.id, {...main}]]), receipts:new Map(), staged:new Set(), transfers:0, writes:0, drop:true};
+            return editing;
+        }, itemId:main.id, trashId:trash.id,
         imagesAvailable: () => { missing = null; },
         change: () => { revision = 2; missing = 'offline-new-photo'; },
         scale: (count, sequence) => { largeTotal = count; missing = null; revision = sequence; }
@@ -129,7 +200,7 @@ async function checkOffline(browser, origin, fixture) {
 
         await page.getByRole('searchbox', {name:'Keresés', exact:true}).fill('állólámpa');
         await context.setOffline(true);
-        await page.getByText('Az offline leltár csak olvasható.', {exact:false}).waitFor();
+        await page.getByText('A telepített app helyben menti a módosításokat.', {exact:false}).waitFor();
         assert.equal(await page.getByRole('searchbox', {name:'Keresés', exact:true}).inputValue(), 'állólámpa');
         await page.locator('.card-thumb img[src^="blob:"]').waitFor();
         await page.getByRole('link', {name:'Adatlap'}).click();
@@ -144,7 +215,7 @@ async function checkOffline(browser, origin, fixture) {
         assert.equal(fixture.requests.filter(row => row.type === 'original').length, 0);
         assert.equal(await page.locator('.photo-size').first().textContent(), '2,5 MB');
         assert.equal(await page.getByRole('button', {name:'Eredeti megtekintése'}).count(), 0);
-        assert.equal(await page.getByRole('button', {name:'Mentés', exact:true}).count(), 0);
+        assert.ok(await page.getByRole('button', {name:'Mentés', exact:true}).first().isEnabled());
         await page.reload();
         await secondPreview.scrollIntoViewIfNeeded();
         await secondPreview.locator('img[src^="blob:"]').waitFor();
@@ -202,4 +273,146 @@ async function checkOffline(browser, origin, fixture) {
     } finally { fixture.reset(null); await context.close(); }
 }
 
-module.exports = {offlineFixture, checkOffline};
+async function checkOfflineEditing(browser, origin, fixture) {
+    const context = await browser.newContext({
+        userAgent:'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148',
+        viewport:{width:390,height:844}, hasTouch:true, isMobile:true
+    });
+    await context.addInitScript(() => {
+        Object.defineProperty(navigator, 'standalone', {value:true});
+        const connection = new EventTarget();
+        Object.defineProperty(connection, 'type', {get:() => sessionStorage.getItem('fixture-network') || undefined});
+        Object.defineProperty(navigator, 'connection', {value:connection});
+    });
+    try {
+        const page = await context.newPage();
+        const jpeg = Buffer.from((await page.evaluate(() => document.createElement('canvas').toDataURL('image/jpeg'))).split(',')[1], 'base64');
+        fixture.reset(jpeg);
+        const server = fixture.edit();
+        await page.goto(origin + '/leltar');
+        await page.waitForFunction(() => !!navigator.serviceWorker.controller);
+        await untilStored(page, async () => !!(await OfflineInventoryStore.state())?.active);
+        await context.setOffline(true);
+        for (let index = 1; index <= 10; index++) {
+            await page.goto(origin + '/leltar/uj');
+            await page.getByLabel('Név', {exact:true}).fill('Helyi tárgy ' + index);
+            await page.locator('#itemform select[name=location]').selectOption('place-1');
+            await page.locator('#picker').setInputFiles(['első.jpg','második.jpg'].map(name => ({name, mimeType:'image/jpeg', buffer:jpeg})));
+            await page.locator('#gallery figure').nth(1).waitFor();
+            await page.locator('#gallery figure').nth(1).getByRole('button', {name:'Legyen borítókép'}).click();
+            await page.getByRole('button', {name:'Mentés', exact:true}).first().click();
+            await page.waitForURL(origin + '/leltar');
+            await page.getByRole('heading', {name:'Helyi tárgy ' + index, exact:true}).waitFor();
+        }
+        await page.reload();
+        await page.locator('#outbox summary').click();
+        const reading = () => page.evaluate(async () => (await OfflineOutbox.read()).map(entry => ({
+            id:entry.id, operation:entry.operation, state:entry.state, sizes:entry.photos.map(photo=>photo.file?.size),
+            previews:entry.photos.map(photo=>photo.preview.size)
+        })));
+        const local = await reading();
+        assert.equal(local.length, 10);
+        assert.equal(local.flatMap(entry => entry.sizes).length, 20);
+        for (const entry of local) {
+            assert.deepEqual(entry.sizes, [jpeg.length, jpeg.length]);
+            assert.ok(entry.previews.every(size => size > 0));
+        }
+        const downloaded = page.waitForEvent('download');
+        await page.getByRole('button', {name:'Helyi mentés exportálása'}).click();
+        const backup = await (await downloaded).path();
+        await page.evaluate(async () => {
+            const account = OfflineInventoryStore.owner();
+            for (const entry of await OfflineOutbox.read()) await OfflineInventoryStore.updatePending(account, entry.id, () => null);
+        });
+        await page.locator('[data-import]').setInputFiles(backup);
+        await page.getByText('10 helyi mentés visszaállítva.').waitFor();
+        assert.deepEqual(await reading(), local);
+        await context.setOffline(false);
+        const dialog = page.getByRole('dialog', {name:'Helyi módosítások feltöltése'});
+        await dialog.getByText('10 tárgy, 0 helyszín, 20 fotó', {exact:false}).waitFor();
+        assert.equal(server.writes, 0);
+        await dialog.getByRole('button', {name:'Most nem'}).click();
+        await page.waitForTimeout(300);
+        assert.equal(server.writes, 0);
+        assert.equal(server.transfers, 0);
+        await page.reload();
+        await dialog.waitFor();
+        assert.equal(server.writes, 0);
+        await dialog.getByRole('button', {name:'Feltöltés és szinkronizálás'}).click();
+        await page.getByText('Feltöltési hiba · helyben megmaradt', {exact:false}).first()
+            .waitFor({state:'attached', timeout:12000}).catch(async error => {
+                console.error({writes:server.writes, transfers:server.transfers, receipts:server.receipts.size,
+                    message:await page.locator('#message').textContent(), local:await reading()});
+                throw error;
+            });
+        assert.equal(server.receipts.size, 1);
+        assert.equal(server.transfers, 2);
+        await page.locator('#outbox').evaluate(element => { element.open = true; });
+        await page.getByRole('button', {name:'Szinkronizálás', exact:true}).click();
+        await dialog.getByRole('button', {name:'Feltöltés és szinkronizálás'}).click();
+        await untilStored(page, async () => !(await OfflineOutbox.read()).some(entry => !entry.receivedAt));
+        assert.equal(server.items.size, 11);
+        assert.equal(server.receipts.size, 10);
+        assert.equal(server.transfers, 20);
+        const target = server.items.get(fixture.itemId);
+        await page.goto(origin + '/leltar/' + target.id);
+        await page.getByLabel('Név', {exact:true}).waitFor();
+        await context.setOffline(true);
+        await page.getByText('A telepített app helyben menti a módosításokat.', {exact:false}).waitFor();
+        await page.getByLabel('Név', {exact:true}).fill('Telefonon átírva');
+        await page.getByLabel('Leírás').fill('Telefonos leírás');
+        await page.getByRole('button', {name:'Mentés', exact:true}).first().click();
+        await page.waitForURL(origin + '/leltar');
+        target.name = 'Asztalon átírva'; target.version++;
+        await context.setOffline(false);
+        await dialog.getByRole('button', {name:'Feltöltés és szinkronizálás'}).click();
+        await page.getByText('Szinkronütközés', {exact:true}).first().waitFor();
+        await page.getByRole('article').filter({hasText:'Telefonon átírva'}).getByRole('link', {name:'Adatlap'}).click();
+        await page.getByRole('button', {name:'Telefon és szerver összehasonlítása'}).click();
+        await page.locator('#conflict select').first().selectOption('Asztalon átírva');
+        await page.getByRole('button', {name:'Mentés', exact:true}).first().click();
+        await dialog.getByRole('button', {name:'Feltöltés és szinkronizálás'}).click();
+        await untilStored(page, async () => !(await OfflineOutbox.read()).some(entry => !entry.receivedAt));
+        assert.equal(server.items.get(target.id).name, 'Asztalon átírva');
+        assert.equal(server.items.get(target.id).description, 'Telefonos leírás');
+        await context.setOffline(true);
+        await page.goto(origin + '/leltar/uj');
+        await page.getByLabel('Név', {exact:true}).fill('Nagy offline csomag');
+        await page.locator('#itemform select[name=location]').selectOption('place-1');
+        await page.evaluate(async () => {
+            sessionStorage.setItem('fixture-network', 'cellular');
+            const jpeg = await new Promise(resolve => document.createElement('canvas').toBlob(resolve, 'image/jpeg'));
+            const padding = new Uint8Array(35_000_000 - jpeg.size);
+            const chosen = new DataTransfer();
+            for (let i = 0; i < 3; i++) chosen.items.add(new File([jpeg, padding], 'próba-' + i + '.jpg', {type:'image/jpeg'}));
+            const input = document.querySelector('#picker');
+            input.files = chosen.files;
+            input.dispatchEvent(new Event('change', {bubbles:true}));
+        });
+        await page.locator('#gallery figure').nth(2).waitFor();
+        await page.getByRole('button', {name:'Mentés', exact:true}).first().click();
+        await page.waitForURL(origin + '/leltar');
+        const beforeLarge = server.writes;
+        await context.setOffline(false);
+        await dialog.getByText('100 MB feletti fotócsomag.', {exact:false}).waitFor();
+        await dialog.getByRole('button', {name:'Feltöltés és szinkronizálás'}).click();
+        await page.getByText('A képek helyben el vannak mentve.', {exact:false}).waitFor();
+        assert.equal(server.writes, beforeLarge);
+        await page.evaluate(() => { sessionStorage.removeItem('fixture-network'); });
+        await page.locator('#outbox').evaluate(element => { element.open = true; });
+        await page.getByRole('button', {name:'Szinkronizálás', exact:true}).click();
+        await dialog.getByRole('button', {name:'Feltöltés és szinkronizálás'}).click();
+        const wifi = page.getByRole('dialog', {name:'Nagy feltöltés Wi-Fin'});
+        await wifi.waitFor();
+        assert.equal(server.writes, beforeLarge);
+        server.rejectPhoto = true;
+        await wifi.getByRole('button', {name:'Wi-Fin vagyok, a mobiladat ki van kapcsolva'}).click();
+        await page.getByText('A próba során a fotófeltöltés 413-at kapott.', {exact:true}).waitFor();
+        const large = (await reading()).find(entry => entry.state === 'invalid');
+        assert.deepEqual(large.sizes, [35_000_000, 35_000_000, 35_000_000]);
+        console.log('OK: offline 105 MB package gates cellular and unknown connections and retains originals on 413.');
+        console.log('OK: 10 offline items, 20 original photographs, backup/restore, consent, lost receipt and conflict merge.');
+    } finally { fixture.reset(null); await context.close(); }
+}
+
+module.exports = {offlineFixture, checkOffline, checkOfflineEditing};

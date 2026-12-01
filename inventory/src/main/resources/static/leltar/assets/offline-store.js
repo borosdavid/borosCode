@@ -14,14 +14,18 @@ window.OfflineInventoryStore = (() => {
 
     function open() {
         if (!connection) {
-            const query = indexedDB.open('otthontar-offline:' + root, 1);
-            query.onupgradeneeded = () => {
+            const query = indexedDB.open('otthontar-offline:' + root, 2);
+            query.onupgradeneeded = event => {
                 const database = query.result;
-                database.createObjectStore('state');
-                const items = database.createObjectStore('items', {keyPath: ['generation', 'id']});
-                items.createIndex('generation', 'generation');
-                items.createIndex('listOrder', ['generation', 'name', 'id']);
-                database.createObjectStore('thumbnails');
+                if (event.oldVersion < 1) {
+                    database.createObjectStore('state');
+                    const items = database.createObjectStore('items', {keyPath: ['generation', 'id']});
+                    items.createIndex('generation', 'generation');
+                    items.createIndex('listOrder', ['generation', 'name', 'id']);
+                    database.createObjectStore('thumbnails');
+                }
+                const outbox = database.createObjectStore('outbox', {keyPath: ['account', 'id']});
+                outbox.createIndex('account', 'account');
             };
             connection = request(query).then(database => {
                 database.onversionchange = () => { database.close(); connection = null; };
@@ -99,7 +103,7 @@ window.OfflineInventoryStore = (() => {
             current.job ??= {
                 generation: crypto.randomUUID(),
                 base: rebuild ? null : current.active?.cursor ?? null,
-                pin: null, after: null, received: 0, finished: false, metadataVersion
+                pin: null, after: null, received: 0, finished: false, started: Date.now(), metadataVersion
             };
             state.put(current, 'inventory');
             return current;
@@ -137,7 +141,7 @@ window.OfflineInventoryStore = (() => {
     }
 
     function publish(token) {
-        return withJob(token, ['items'], async ({state, items}, current) => {
+        return withJob(token, ['items', 'outbox'], async ({state, items, outbox}, current) => {
             const job = current.job;
             if (!job.finished || (job.base && current.active?.cursor !== job.base)) {
                 throw new Error('Az offline másolat még hiányos.');
@@ -157,6 +161,9 @@ window.OfflineInventoryStore = (() => {
                 generation, cursor: job.pin, time: Date.now(), places: job.places,
                 actions: job.actions, metadataVersion: job.metadataVersion
             };
+            await walk(outbox.index('account'), current.owner, cursor => {
+                if (cursor.value.receivedAt && cursor.value.receivedAt < job.started) cursor.delete();
+            });
             delete current.job;
             state.put(current, 'inventory');
             return current.active;
@@ -183,6 +190,7 @@ window.OfflineInventoryStore = (() => {
             const current = await request(state.get('inventory'));
             if (owner() !== account || current?.owner !== account || !current.active) return null;
             const {generation, places, actions, time:lastUpdated} = current.active;
+            if (query.catalog) return {places, actions, lastUpdated};
             if (query.id) {
                 const entry = await request(items.get([generation, query.id]));
                 return {places, actions, item: entry?.row, lastUpdated};
@@ -191,9 +199,9 @@ window.OfflineInventoryStore = (() => {
             const names = new Map(places.map(place => [place.id, place.name]));
             const bounds = IDBKeyRange.bound([generation], [generation, []], false, true);
             await walk(items.index('listOrder'), bounds, cursor => {
-                const {id, name, location_id, status, action_id, destination_id, cover, trashed} = cursor.value.row;
+                const {id, version, name, location_id, status, action_id, destination_id, cover, trashed} = cursor.value.row;
                 if (trashed !== query.trash) return;
-                rows.push({id, name, location_id, status, action_id, destination_id, cover, trashed,
+                rows.push({id, version, name, location_id, status, action_id, destination_id, cover, trashed,
                     place: names.get(location_id)});
             });
             return {places, actions, rows, lastUpdated};
@@ -222,7 +230,45 @@ window.OfflineInventoryStore = (() => {
         });
     }
 
+    function assertOwner(account) {
+        if (!account || owner() !== account) throw new Error('Jelentkezz be az eredeti fiókkal a helyi mentésekhez.');
+    }
+
+    const pending = account => run(['outbox'], 'readonly', ({outbox}) => {
+        assertOwner(account);
+        return request(outbox.index('account').getAll(account));
+    });
+
+    function updatePending(account, id, callback) {
+        return run(['outbox'], 'readwrite', async ({outbox}) => {
+            assertOwner(account);
+            const previous = await request(outbox.get([account, id]));
+            assertOwner(account);
+            const updated = callback(previous);
+            if (updated) outbox.put({...updated, account, id});
+            else outbox.delete([account, id]);
+            return updated;
+        });
+    }
+
+    function restorePending(account, entries) {
+        return run(['outbox'], 'readwrite', async ({outbox}) => {
+            assertOwner(account);
+            let added = 0;
+            for (const entry of entries) {
+                const current = await request(outbox.get([account, entry.id]));
+                assertOwner(account);
+                if (current?.operation === entry.operation) continue;
+                if (current && !current.receivedAt) throw new Error('A mentés helyi adatlapot írna felül. Az import nem módosított semmit.');
+                outbox.put({...entry, account});
+                added++;
+            }
+            return added;
+        });
+    }
+
     document.querySelector('#sign-in-form')?.addEventListener('submit', lock);
     return {root, ownerKey, owner, lock, state, start, saveThumbnail, thumbnail, savePage, publish,
-        collect, inventory, missingThumbnails, release};
+        collect, inventory, missingThumbnails, release, pending, updatePending, restorePending,
+        authorize(account) { localStorage.setItem(ownerKey, account); }};
 })();

@@ -30,6 +30,23 @@ window.OtthontarPhotos = (() => {
             throw Error('Ez a kép nem alakítható JPEG-gé ezen a böngészőn (például HEIC/HEIF). Az eredetit megtartottuk ezen a lapon. Válassz JPEG-et vagy állítsd az iPhone kamerát a Leginkább kompatibilis formátumra.');
         } finally { bitmap?.close(); }
     }
+    async function preview(file) {
+        const source = URL.createObjectURL(file);
+        try {
+            const image = new Image();
+            image.src = source;
+            await image.decode();
+            const scale = Math.min(1, 480 / Math.max(image.naturalWidth, image.naturalHeight));
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+            canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+            canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
+            const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.8));
+            if (!blob?.size) throw new Error('Az offline előnézet nem készíthető el.');
+            return blob;
+        } finally { URL.revokeObjectURL(source); }
+    }
+
     function uploadPlan(files, draftBytes = 0) {
         const bytes = files.reduce((sum,file)=>sum+file.size, 0);
         if (bytes > maxBatch)
@@ -40,14 +57,14 @@ window.OtthontarPhotos = (() => {
             staged: files.length > 20 || wireBytes > Math.min(PROXY_REQUEST_BUDGET, requestLimitMiB * 1024 * 1024)};
     }
 
-    async function wifiUpload(confirmSettings) {
+    async function wifiUpload(confirmSettings, retained = false) {
         const network = navigator.connection;
         const state = () => {
             if (!navigator.onLine) return 'blocked';
             if (network?.type === 'wifi') return 'wifi';
             return !network?.type || ['other', 'unknown'].includes(network.type) ? 'unverified' : 'blocked';
         };
-        const reason = '100 MB feletti fotófeltöltéshez Wi-Fi kell. A képek megmaradnak ezen a lapon.';
+        const reason = '100 MB feletti fotófeltöltéshez Wi-Fi kell. ' + (retained ? 'A képek helyben el vannak mentve.' : 'A képek megmaradnak ezen a lapon.');
         const manual = state() === 'unverified' && await confirmSettings();
         if (state() !== 'wifi' && !manual) throw Error(reason);
         const controller = new AbortController();
@@ -65,5 +82,5 @@ window.OtthontarPhotos = (() => {
         };
     }
 
-    return {prepare, uploadPlan, wifiUpload};
+    return {prepare, preview, uploadPlan, wifiUpload};
 })();

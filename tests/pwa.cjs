@@ -6,7 +6,7 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const {calendarFixture, checkCalendar} = require('./calendar.cjs');
 const calendar = calendarFixture();
-const {offlineFixture, checkOffline} = require('./offline-inventory.cjs');
+const {offlineFixture, checkOffline, checkOfflineEditing} = require('./offline-inventory.cjs');
 const offline = offlineFixture();
 const {checkMovePlans} = require('./move-plans.cjs');
 const root = path.resolve(__dirname,'../inventory/src/main/resources');
@@ -63,7 +63,7 @@ const server = http.createServer(async (req,res) => {
         if(route.startsWith('/api/')) {
             if(expiredSession){res.writeHead(401,{'Content-Type':'application/json'});res.end(JSON.stringify({detail:'Jelentkezz be újra.'}));return;}
             if(route==='/api/session'){res.setHeader('Content-Type','application/json');res.end(JSON.stringify({id:fixtureUser,username:'alice',headerName:'X-CSRF-TOKEN',token:'fixture-token'}));return;}
-            if (offline.handle(req, res, route, url.searchParams)) return;
+            if (await offline.handle(req, res, route, url.searchParams)) return;
             if (route === '/api/calendar' || route.startsWith('/api/calendar/')) {
                 await calendar.handle(req, res, route, url.searchParams);
                 return;
@@ -534,7 +534,7 @@ async function browserChecks(browser, base, prefix) {
         const dbValue=await fresh.evaluate(()=>new Promise(resolve=>{const r=indexedDB.open('otthontar-retention-test');r.onsuccess=()=>{const db=r.result;const tx=db.transaction('drafts');const get=tx.objectStore('drafts').get('draft');get.onsuccess=()=>{resolve(get.result);db.close();};};}));
         assert.equal(dbValue,'keep');
         const cached=await fresh.evaluate(async key=>({keys:await caches.keys(),urls:(await(await caches.open(key)).keys()).map(r=>r.url)}),nextKey);
-        assert.ok(cached.keys.includes('unrelated-app'));assert.ok(!cached.urls.some(u=>u.includes('/api/')||/\/leltar/.test(u)));
+        assert.ok(cached.keys.includes('unrelated-app'));assert.ok(!cached.urls.some(u=>u.includes('/api/')||/\/leltar(?:\/(?!assets\/)|$)/.test(u)));
         await fresh.waitForFunction(()=>navigator.serviceWorker.controller?.state==='activated');
         // Fail the actual HTTP connection, including fetches made by the service worker.
         serverUnavailable=true;
@@ -561,5 +561,7 @@ async function browserChecks(browser, base, prefix) {
         await checkOffline(browser, origin, offline);
         expiredSession = false;
         await checkOffline(browser, origin + '/otthontar', offline);
+        expiredSession = false;
+        await checkOfflineEditing(browser, origin + '/otthontar', offline);
     } finally { await browser.close(); await new Promise(resolve=>server.close(resolve)); }
 })().catch(error=>{console.error(error);process.exitCode=1;server.close();});

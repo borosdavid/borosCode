@@ -32,7 +32,25 @@ public class Ledger {
       String cover,
       String actionId,
       UUID destination,
-      @JsonInclude(JsonInclude.Include.NON_NULL) Boolean executeMove) {}
+      @JsonInclude(JsonInclude.Include.NON_NULL) Boolean executeMove) {
+    Draft withVersion(long updated) {
+      return new Draft(
+          id,
+          updated,
+          name,
+          description,
+          location,
+          status,
+          asking,
+          link,
+          actual,
+          soldDate,
+          cover,
+          actionId,
+          destination,
+          executeMove);
+    }
+  }
 
   record Place(UUID id, String name) {}
 

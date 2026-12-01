@@ -1,6 +1,8 @@
 package hu.boros.inventory;
 
 import java.util.UUID;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.*;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
@@ -11,8 +13,11 @@ import org.springframework.web.server.ResponseStatusException;
 class OfflineWeb {
   private final OfflineInventory inventory;
 
-  OfflineWeb(OfflineInventory inventory) {
+  private final OfflineMutations mutations;
+
+  OfflineWeb(OfflineInventory inventory, OfflineMutations mutations) {
     this.inventory = inventory;
+    this.mutations = mutations;
   }
 
   @GetMapping("/snapshot")
@@ -35,6 +40,28 @@ class OfflineWeb {
       @RequestParam(defaultValue = "50") int limit) {
     verify(user, account);
     return noStore(inventory.changes(after, at, limit));
+  }
+
+  @PostMapping("/mutations/{operation}")
+  ResponseEntity<OfflineMutations.Receipt> apply(
+      @AuthenticationPrincipal AccountSecurity.LoginUser user,
+      @RequestHeader("X-Otthontar-User") String account,
+      @PathVariable UUID operation,
+      @RequestBody OfflineMutations.Mutation mutation) {
+    verify(user, account);
+    return ResponseEntity.ok()
+        .cacheControl(CacheControl.noStore())
+        .body(mutations.apply(account, operation, mutation));
+  }
+
+  @ExceptionHandler({
+    DataIntegrityViolationException.class,
+    OptimisticLockingFailureException.class
+  })
+  ProblemDetail conflictingWrite() {
+    return ProblemDetail.forStatusAndDetail(
+        HttpStatus.CONFLICT,
+        "A név vagy azonosító már foglalt, vagy a hivatkozott adat időközben megváltozott.");
   }
 
   private static void verify(AccountSecurity.LoginUser user, String account) {

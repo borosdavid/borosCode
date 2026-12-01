@@ -244,7 +244,7 @@ def main():
                       "The shared shell must work anonymously and contain no logout token.")
                 check(f'href="{context_path}/leltar"' in offline_page, "The offline page left the app path.")
                 offline_asset = re.search(r'"' + re.escape(context_path) +
-                                          r'(/offline-inventory-[0-9a-f]{32}\.js)"', offline_page)
+                                          r'(/leltar/assets/offline-inventory-[0-9a-f]{32}\.js)"', offline_page)
                 check(offline_asset and b"OfflineInventoryStore" in
                       request(build_opener(ProxyHandler({})), origin, offline_asset.group(1)),
                       "The offline fallback cannot load its content-versioned public script.")

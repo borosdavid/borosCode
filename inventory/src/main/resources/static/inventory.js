@@ -18,6 +18,57 @@ let updateEditorMode = () => {};
 let loadRevision = 0;
 const readOnly = () => availability !== 'online';
 
+const canEdit = () => !readOnly() || (availability === 'offline' && OfflineInventory.enabled && !!OfflineInventoryStore.owner());
+const queued = id => {
+    const entry = OfflineOutbox.get(id);
+    return entry && !entry.receivedAt ? entry : null;
+};
+const shouldQueue = id => OfflineInventory.enabled && (readOnly() || !navigator.onLine || Boolean(queued(id)));
+
+function draftFrom(row) {
+    return {id:row.id, version:row.version, name:row.name, description:row.description || '',
+        location:row.location_id, status:row.status, asking:row.asking ?? null, link:row.link || '',
+        actual:row.actual ?? null, soldDate:row.sold_date || null, cover:row.cover || '',
+        actionId:row.action_id || '', destination:row.destination_id || null};
+}
+
+function localItem(draft, cover, photos, trashed) {
+    return {id:draft.id, version:draft.version, name:draft.name.trim(), description:draft.description,
+        location_id:draft.executeMove ? draft.destination : draft.location,
+        status:draft.status, asking:draft.asking, link:draft.link, actual:draft.actual, sold_date:draft.soldDate,
+        action_id:draft.executeMove ? null : draft.actionId, destination_id:draft.executeMove ? null : draft.destination,
+        cover, photos, trashed:Boolean(trashed)};
+}
+
+async function saveLocalDraft(draft, base, expected, photos, pending, order, removed, cover, restoreOnSave) {
+    const localPhotos = [];
+    for (const photo of pending) {
+        photo.preview ??= await OtthontarPhotos.preview(photo.file);
+        localPhotos.push({key:photo.key, file:photo.file, filename:photo.file.name || photo.label, preview:photo.preview});
+    }
+    const byId = new Map(photos.map(photo => [photo.id, photo]));
+    for (const photo of localPhotos) byId.set(photo.key, {id:photo.key, filename:photo.filename, originalBytes:photo.file.size});
+    const row = localItem(draft, cover, order.map(id => byId.get(id)), restoreOnSave ? false : expected?.row?.trashed ?? base.trashed);
+    await OfflineOutbox.storeItem(expected, draft, row, localPhotos, order, removed, base, restoreOnSave);
+}
+
+async function fullItem(id, expected = queued(id)) {
+    if (expected?.row) return expected.row;
+    if (readOnly() || !navigator.onLine) return (await OfflineInventory.read({id}))?.item;
+    return api('items/' + id);
+}
+
+async function queueCardDraft(item, changes) {
+    const expected = queued(item.id);
+    if (expected?.state === 'conflict') throw new Error('Oldd fel az ütközést az adatlapon.');
+    const full = await fullItem(item.id, expected);
+    if (!full) throw new Error('A tárgy adatlapja még nem érhető el helyben.');
+    const draft = {...(expected?.payload.draft || draftFrom(full)), ...changes};
+    const row = localItem(draft, full.cover, full.photos, full.trashed);
+    await OfflineOutbox.storeItem(expected || OfflineOutbox.get(item.id), draft, row, expected?.photos || [],
+        full.photos.map(photo => photo.id), expected?.payload.removedPhotos || [], expected?.base || full);
+}
+
 function previewMarkup(id, label, lazy = false) {
     const source = OfflineInventory.enabled ? `data-preview="${esc(id)}"`
         : `src="${appUrl('api/photos/')}${encodeURIComponent(id)}/small"`;
@@ -144,7 +195,7 @@ function placeForm(p) {
 }
 function showPlaces() {
     content.innerHTML='<div class="heading"><h1>Beállítások</h1></div><section id="places" class="panel"><h2>Új helyszín</h2>'+placeForm({})+'<h2>Helyszínek átnevezése</h2>'+places.map(placeForm).join('')+'</section><section id="actionSettings" class="panel"></section>';
-    showActionSettings();
+    if (!readOnly()) showActionSettings();
     const forms=[...content.querySelectorAll('#places form')];
     dirty=()=>[...content.querySelectorAll('input, select')].some(el=>el.tagName==='INPUT'?el.value!==el.defaultValue:el.value!==el.options[0].value);
     for(const form of forms) form.onsubmit=async function(e){
@@ -152,6 +203,15 @@ function showPlaces() {
         e.preventDefault();
         try {
             const name=f.elements[0].value.trim();
+            if (!name) throw new Error('Adj meg helyszínnevet.');
+            if (shouldQueue(f.dataset.id)) {
+                const id = f.dataset.id || crypto.randomUUID();
+                const previous = places.find(place => place.id === id);
+                await OfflineOutbox.storePlace(id, name, previous?.name || null);
+                await redraw();
+                confirmChange('Helyszín helyben mentve.');
+                return;
+            }
             await api('places',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:f.dataset.id||null,name})});
             if(f.dataset.id) f.elements[0].defaultValue=name;
             else {f.elements[0].value='';}
@@ -178,7 +238,8 @@ function showSaleDialog(item,filters) {
         form.inert=true;
         try {
             const body={version:item.version,actual:form.elements.actual.value,soldDate:form.elements.soldDate.value};
-            await api('items/'+item.id+'/sold',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+            if (shouldQueue(item.id)) await queueCardDraft(item, {...body, status:'SOLD'});
+            else await api('items/'+item.id+'/sold',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
         } catch(err){
             error.textContent=err.message;
             error.hidden=false;
@@ -186,7 +247,7 @@ function showSaleDialog(item,filters) {
         } finally {form.inert=false;}
         dialog.close();
         try {
-            await list(filters);
+            await redraw();
             confirmChange('Eladás rögzítve.');
             content.focus();
         } catch(err) { warn(err); }
@@ -204,15 +265,18 @@ function cardMarkup(item, sourceQuery, selected) {
         ? previewMarkup(item.cover, '', true)
         : '<span aria-hidden="true">▧</span>';
     const details = `<a class="card-link" href="${appUrl('leltar/')}${esc(item.id)}${sourceQuery}">Adatlap</a>`;
-    const cardActions = readOnly() ? details : trash
-        ? '<button data-action="restore">Visszaállítás</button><button class="quiet danger" data-action="purge">Végleges törlés</button>'
+    const entry = OfflineOutbox.get(item.id);
+    const status = entry && OfflineOutbox.labels[entry.state];
+    const cardActions = !canEdit() || (entry && (!OfflineOutbox.editable(entry) || entry.state === 'conflict')) ? details : trash
+        ? details + '<button data-action="restore">Visszaállítás</button>'
+            + (!readOnly() && !queued(item.id) ? '<button class="quiet danger" data-action="purge">Végleges törlés</button>' : '')
         : details + (moving ? '<button class="primary" data-action="move">Költöztetés végrehajtása</button>'
             : '<button class="quiet danger" data-action="trash">Lomtárba</button>');
     return `<article class="card${item.status === 'SOLD' ? ' sold' : ''}">
         <div class="card-thumb">${thumb}</div>
-        <div class="card-details"><h2>${esc(item.name)}</h2><p>${esc(place)}</p><span class="tag">${esc(state)}</span></div>
+        <div class="card-details"><h2>${esc(item.name)}</h2><p>${esc(place)}</p><span class="tag">${esc(state)}</span>${status ? `<p>${esc(status)}</p>` : ''}</div>
         <div class="actions card-actions">
-            ${!readOnly() && sale && item.status !== 'SOLD' ? '<button class="primary" data-action="sold">Eladva</button>' : ''}
+            ${canEdit() && sale && item.status !== 'SOLD' && OfflineOutbox.editable(entry) && entry?.state !== 'conflict' ? '<button class="primary" data-action="sold">Eladva</button>' : ''}
             ${selected ? `<label class="checkbox"><input type="checkbox" data-move-selection
                 aria-label="${esc(item.name)} kijelölése költözéshez" ${selected.has(item.id) ? 'checked' : ''}> Kijelölés</label>` : ''}
             ${cardActions}
@@ -227,7 +291,7 @@ async function list(filters={}, knownRows) {
     updateEditorMode = () => {};
     const sourceQuery=(sale||moving)?'?from='+page:'';
     const title=moving?'Költöztetés':trash?'Lomtár':sale?'Eladás':'Tárgyak';
-    const create = !readOnly() && !trash && !moving ? `<a class="button" href="${places.length ? appUrl('leltar/uj') + sourceQuery : appUrl('leltar/beallitasok')}">
+    const create = canEdit() && !trash && !moving ? `<a class="button" href="${places.length ? appUrl('leltar/uj') + sourceQuery : appUrl('leltar/beallitasok')}">
         <span aria-hidden="true">＋</span>${places.length ? 'Új tárgy' : 'Első helyszín felvétele'}</a>` : '';
     const overview = page === 'targyak';
     const selectionKey = appUrl('move-plan-selection');
@@ -328,14 +392,21 @@ async function list(filters={}, knownRows) {
                 showSelection();
             };
             for(const b of card.querySelectorAll('button')) b.onclick=async()=>{
-                if (readOnly()) return;
+                if (!canEdit()) return;
                 const action=b.dataset.action,r=visible[i];
                 if(action==='sold'){showSaleDialog(r,currentFilters());return;}
                 if(action==='purge'&&!confirm('Végleg törlöd a következő tárgyat és az összes fotóját? '+r.name))return;
                 b.disabled=true;
                 try {
-                    await api('items/'+r.id+'/'+action+'?version='+r.version,{method:'POST'});
-                    await list(currentFilters());
+                    if (action !== 'purge' && shouldQueue(r.id)) {
+                        if (action === 'move') await queueCardDraft(r, {executeMove:true});
+                        else {
+                            const full = await fullItem(r.id);
+                            if (!full) throw new Error('A tárgy adatlapja még nem érhető el helyben.');
+                            await OfflineOutbox.setTrash(full, action === 'trash');
+                        }
+                    } else await api('items/'+r.id+'/'+action+'?version='+r.version,{method:'POST'});
+                    await redraw();
                     const labels = {move: 'Tárgy áthelyezve.', trash: 'Tárgy a lomtárba helyezve.',
                         restore: 'Tárgy visszaállítva.', purge: 'Tárgy végleg törölve.'};
                     confirmChange(labels[action]);
@@ -391,10 +462,22 @@ function editor(item) {
         calendarLink.href = appUrl('leltar/naptar?item=' + encodeURIComponent(item.id));
         calendarLink.hidden = false;
     }
-    const id=item.id || crypto.randomUUID();
-    let version=item.version||0, photos=item.photos||[], pending=[], cover=item.cover||'', baseline;
+    const id = item.id || crypto.randomUUID();
+    const expected = OfflineOutbox.get(id);
+    const saved = queued(id);
+    const ordering = OfflineInventory.enabled;
+    let base = saved?.base || item;
+    let version = item.version || 0, cover = item.cover || '', baseline;
+    let restoreOnSave = false;
+    let shownConflict = saved?.state === 'conflict' && !saved.calendarProblem;
+    let pending = (saved?.photos || []).map(photo => ({...photo, original:photo.file,
+        label:photo.filename, src:URL.createObjectURL(photo.preview)}));
+    let photos = (item.photos || []).filter(photo => !pending.some(p => p.key === photo.id));
+    let order = (item.photos || []).map(photo => photo.id);
+    let removed = new Set(saved?.payload.removedPhotos || []);
+    const editorWritable = () => canEdit() && (!item.trashed || Boolean(saved?.payload.draft)) && OfflineOutbox.editable(expected) && !shownConflict;
     const keys=['actionId','destination','name','description','location','status','asking','link','actual','soldDate'];
-    const snapshot=()=>JSON.stringify([...keys.map(k=>fields[k].value),cover,pending.map(p=>p.key)]);
+    const snapshot=()=>JSON.stringify([...keys.map(k=>fields[k].value),cover,order,[...removed],pending.map(p=>p.key)]);
     const values=r=>({...r,status:r.status==='KEEP'?'WAIT':r.status,actionId:r.action_id, destination:r.destination_id,location:r.location_id,soldDate:r.sold_date?.slice(0,10)});
     fields.location.innerHTML='<option value="">Válassz helyszínt</option>'+options();
     fields.actionId.innerHTML='<option value="">Nincs kijelölve</option>'+actions.filter(a=>a.active||a.id===item.action_id).map(a=>'<option value="'+esc(a.id)+'">'+esc(a.name)+'</option>').join('');
@@ -413,7 +496,8 @@ function editor(item) {
         form.querySelectorAll('[data-sold]').forEach(el=>el.hidden=kind!=='SALE'||fields.status.value!=='SOLD');
     }
     function gallery(){
-        const rows = [...photos.map(photo => ({key:photo.id, label:photo.filename, bytes:photo.originalBytes})), ...pending];
+        const all = [...photos.map(photo => ({key:photo.id, label:photo.filename, bytes:photo.originalBytes})), ...pending];
+        const rows = order.map(id => all.find(photo => photo.key === id)).filter(Boolean);
         if(!rows.some(r=>r.key===cover)) cover=rows[0]?.key||'';
         const host = form.querySelector('#gallery');
         OfflineInventory.releasePreviews(host);
@@ -427,11 +511,13 @@ function editor(item) {
             figure.innerHTML = `<button type="button" class="photo-preview" aria-label="Előnézet megnyitása: ${esc(row.label)}">${image}</button>
                 <figcaption>${esc(row.label)} <span class="photo-size">${photoSize(bytes)}</span></figcaption>`;
             figure.querySelector('.photo-preview').onclick = () => viewPreview(figure.querySelector('img'));
-            if (!readOnly()) {
+            if (editorWritable() || (!row.original && !readOnly())) {
                 const controls = document.createElement('div');
                 controls.className = 'actions';
                 controls.innerHTML = `<button type="button" class="cover" aria-pressed="${selected}">${selected ? 'Borítókép' : 'Legyen borítókép'}</button>`;
-                controls.querySelector('.cover').onclick = () => {
+                const coverButton = controls.querySelector('.cover');
+                coverButton.hidden = !editorWritable();
+                coverButton.onclick = () => {
                     cover = row.key;
                     for (const [index, button] of [...host.querySelectorAll('.cover')].entries()) {
                         const pressed = rows[index].key === cover;
@@ -439,19 +525,40 @@ function editor(item) {
                         button.textContent = pressed ? 'Borítókép' : 'Legyen borítókép';
                     }
                 };
-                if (row.original) {
+                if (editorWritable() && (row.original || ordering)) {
                     const remove = document.createElement('button');
                     remove.className = 'remove quiet danger';
                     remove.type = 'button';
-                    remove.textContent = 'Kivétel';
+                    remove.textContent = row.original ? 'Kivétel' : 'Fotó eltávolítása';
                     remove.onclick = () => {
-                        pending = pending.filter(photo => photo !== row);
-                        URL.revokeObjectURL(row.src);
+                        if (row.original) {
+                            pending = pending.filter(photo => photo !== row);
+                            URL.revokeObjectURL(row.src);
+                        } else {
+                            photos = photos.filter(photo => photo.id !== row.key);
+                            removed.add(row.key);
+                        }
+                        order = order.filter(id => id !== row.key);
                         gallery();
                         form.querySelector('#picker').focus();
                     };
                     controls.append(remove);
-                } else {
+                }
+                if (ordering && editorWritable()) {
+                    const index = order.indexOf(row.key);
+                    for (const [step,label] of [[-1,'Előrébb'], [1,'Hátrébb']]) {
+                        const button = document.createElement('button');
+                        button.type = 'button';
+                        button.textContent = label;
+                        button.disabled = !order[index + step];
+                        button.onclick = () => {
+                            [order[index], order[index + step]] = [order[index + step], order[index]];
+                            gallery();
+                        };
+                        controls.append(button);
+                    }
+                }
+                if (!row.original && !readOnly()) {
                     const view = document.createElement('button');
                     view.type = 'button';
                     view.textContent = 'Eredeti megtekintése';
@@ -480,20 +587,28 @@ function editor(item) {
     const readonlyFields = new Set();
     updateEditorMode = () => {
         for (const field of form.querySelectorAll('input, select, textarea, button')) {
-            if (readOnly() && !field.disabled) {
+            if (!editorWritable() && !field.disabled && !field.closest('#conflict, #gallery')) {
                 field.disabled = true;
                 readonlyFields.add(field);
             }
         }
-        if (!readOnly()) {
+        if (editorWritable()) {
             for (const field of readonlyFields) field.disabled = false;
             readonlyFields.clear();
         }
-        form.classList.toggle('read-only-editor', readOnly());
+        form.classList.toggle('read-only-editor', !editorWritable());
         calendarLink.hidden = readOnly() || !item.id || item.trashed;
         gallery();
     };
-    populate(item);visibility();updateEditorMode();baseline=snapshot();dirty=()=>snapshot()!==baseline;
+    const storedDraft = saved?.payload.draft;
+    populate(storedDraft ? {...item, location_id:storedDraft.location, action_id:storedDraft.actionId,
+        destination_id:storedDraft.destination, status:storedDraft.status} : item);
+    visibility();updateEditorMode();baseline=snapshot();dirty=()=>snapshot()!==baseline;
+    if (expected) {
+        const state = document.createElement('p');
+        state.textContent = OfflineOutbox.labels[expected.state];
+        form.querySelector('fieldset').before(state);
+    }
     fields.status.onchange=visibility;
     fields.actionId.onchange=()=>{fields.destination.value='';visibility();};
     fields.location.onchange=()=>{if(fields.destination.value===fields.location.value)fields.destination.value='';visibility();};
@@ -508,6 +623,7 @@ function editor(item) {
             for (const original of files) {
                 const entry = {key:crypto.randomUUID(),original,label:original.name,src:URL.createObjectURL(original)};
                 pending.push(entry); // retain original even if conversion fails
+                order.push(entry.key);
                 try { entry.file = await OtthontarPhotos.prepare(original); }
                 catch (err) { entry.error = err.message; warn(err); }
             }
@@ -518,7 +634,13 @@ function editor(item) {
     async function conflict() {
         const fresh=await api('items/'+id);
         const panel=form.querySelector('#conflict');panel.hidden=false;
-        if(fresh.trashed){panel.textContent='A tárgy közben a Lomtárba került. Visszaállítás után menthető.';return;}
+        if (fresh.trashed) {
+            if (!saved || !confirm(`A szerveren a tárgy a Lomtárban van: ${fresh.name}.\nVisszaállítod, és átnézed a telefonon mentett módosításokat?`)) {
+                panel.textContent = 'A tárgy közben a Lomtárba került. Visszaállítás után menthető.';
+                return;
+            }
+            restoreOnSave = true;
+        }
         const v=values(fresh), labels={actionId:'Művelet',destination:'Célhelyszín',name:'Név',description:'Leírás',location:'Helyszín',status:'Állapot',asking:'Irányár',link:'Link',actual:'Tényleges ár',soldDate:'Eladás dátuma'};
         const display=(k,x)=>k==='actionId'?actions.find(a=>a.id===x)?.name||'Nincs kijelölve':['location','destination'].includes(k)?places.find(p=>p.id===x)?.name||x:k==='status'?statuses[x]:x;
         panel.innerHTML='<h2>Az adatlap közben megváltozott</h2><p>Válaszd ki a megtartandó értékeket, majd ments újra.</p>';
@@ -532,21 +654,46 @@ function editor(item) {
             select.onchange=()=>{fields[k].value=select.value;visibility();};
             label.append(select);panel.append(label);
         }
-        photos=fresh.photos;gallery();
+        if (saved) {
+            base = fresh;
+            const previous = new Map(photos.map(photo => [photo.id, photo]));
+            photos = fresh.photos.filter(photo => !removed.has(photo.id));
+            order = order.filter(key => photos.some(photo => photo.id === key) || pending.some(photo => photo.key === key));
+            for (const photo of photos) if (!order.includes(photo.id)) order.push(photo.id);
+            removed = new Set([...removed].filter(key => fresh.photos.some(photo => photo.id === key)));
+            if (removed.size) {
+                const keep = document.createElement('button');
+                keep.type = 'button'; keep.textContent = 'A szerveren meglévő képek megtartása';
+                keep.onclick = () => {
+                    for (const photo of fresh.photos) if (!order.includes(photo.id)) order.push(photo.id);
+                    photos = fresh.photos;
+                    removed.clear(); keep.disabled = true; gallery();
+                };
+                panel.append(keep);
+            }
+            if (!previous.has(cover) && !pending.some(photo => photo.key === cover)) cover = fresh.cover;
+            shownConflict = false;
+            updateEditorMode();
+        } else {
+            photos = fresh.photos;
+            order = [...photos.map(photo => photo.id), ...pending.map(photo => photo.key)];
+        }
+        gallery();
         const info=document.createElement('p');info.textContent='Frissen mentett borítókép: '+(photos.find(p=>p.id===fresh.cover)?.filename||'nincs')+'. A fotóknál választhatsz borítóképet.';panel.append(info);
         version=fresh.version;panel.scrollIntoView();
     }
     form.onsubmit=async e=>{
         e.preventDefault();
-        if (readOnly()) return;message.hidden=true;
+        if (!editorWritable()) return;message.hidden=true;
         if(preparing||form.inert)return;
         if(!saveAttempt){
             if(pending.some(p=>p.error)){warn(new Error('A hibás képet vedd ki, vagy válassz helyette JPEG-et. A többi mező és fotó megmarad.'));return;}
             const draft=Object.fromEntries(keys.map(k=>[k,fields[k].value]));
+            if (!draft.name.trim()) { warn(new Error('Adj nevet a tárgynak.')); return; }
             Object.assign(draft,{id,version,cover:pending.some(p=>p.key===cover)?'new:'+pending.findIndex(p=>p.key===cover):cover});
             for(const k of ['asking','actual','soldDate'])if(!draft[k])draft[k]=null;
             const kind=actions.find(a=>a.id===draft.actionId)?.kind;
-            if(e.submitter===moveButton)draft.executeMove=true;
+            if(e.submitter===moveButton || (kind==='MOVE' && storedDraft?.executeMove))draft.executeMove=true;
             if(kind!=='MOVE') draft.destination=null;
             if(kind!=='SALE') draft.status='KEEP';
             if(draft.status==='KEEP')Object.assign(draft,{link:'',asking:null});
@@ -555,6 +702,18 @@ function editor(item) {
             let plan;
             try { plan = OtthontarPhotos.uploadPlan(pending.map(photo=>photo.file), json.size); }
             catch(err) { warn(err); return; }
+            if (shouldQueue(id) || (ordering && (queued(draft.location) || queued(draft.destination) || removed.size || order.join() !== [...photos.map(photo=>photo.id), ...pending.map(photo=>photo.key)].join()))) {
+                form.inert = true;
+                try {
+                    await saveLocalDraft(draft, base, expected, photos, pending, order, [...removed], cover, restoreOnSave);
+                    dirty = () => false;
+                    location.replace(returnPath);
+                } catch (error) {
+                    warn(error.name === 'QuotaExceededError' ? new Error('Kevés a tárhely. A korábbi helyi mentések és a nyitott piszkozat megmaradtak.') : error);
+                    form.inert = false;
+                }
+                return;
+            }
             const data = new FormData();
             data.append('draft', json);
             if (plan.staged) {
@@ -628,19 +787,148 @@ function editor(item) {
             if(approved)form.requestSubmit();
         }
     };
+    if (saved?.state === 'conflict') {
+        const panel = form.querySelector('#conflict');
+        panel.hidden = false;
+        panel.textContent = saved.detail || 'A helyi és a szerveren mentett adatlap eltér.';
+        if (saved.calendarProblem) {
+            const approve = document.createElement('button');
+            approve.type = 'button'; approve.textContent = 'Naptárváltozás megtekintése';
+            approve.onclick = async () => {
+                try {
+                    if (await confirmCalendarLocation(saved.calendarProblem)) {
+                        await OfflineOutbox.approveCalendar(saved, saved.calendarProblem.approval);
+                        await redraw();
+                    }
+                } catch (error) { warn(error); }
+            };
+            panel.append(approve);
+        } else if (saved.payload.draft) {
+            const compare = document.createElement('button');
+            compare.type = 'button'; compare.textContent = 'Telefon és szerver összehasonlítása';
+            compare.disabled = readOnly();
+            compare.onclick = async () => {
+                try { await conflict(); } catch (error) { warn(error); }
+            };
+            panel.append(compare);
+        }
+    }
+
 }
 function setOfflineStatus(text) {
     offlineStatus.textContent = text;
     offlineStatus.hidden = !text;
 }
 
+const outboxPanel = document.querySelector('#outbox');
+
+function drawOutbox(entries = []) {
+    outboxPanel.hidden = !OfflineInventory.enabled || availability === 'locked' || !OfflineInventoryStore.owner();
+    const pending = entries.filter(entry => !entry.receivedAt);
+    outboxPanel.querySelector('[data-sync]').disabled = readOnly() || !pending.some(OfflineOutbox.countable) || OfflineOutbox.isRunning();
+    outboxPanel.querySelector('[data-export]').disabled = !pending.length;
+    outboxPanel.querySelector('[data-sync-status]').textContent = OfflineOutbox.isRunning() ? 'Szinkronizálás folyamatban…'
+        : pending.length ? `${pending.length} helyi mentés vár a szerverre.` : 'Minden helyi módosítás elküldve.';
+    const list = outboxPanel.querySelector('[data-entries]');
+    list.replaceChildren();
+    for (const entry of pending) {
+        const line = document.createElement('li');
+        const name = entry.payload.place?.name || entry.row.name;
+        const link = document.createElement('a');
+        link.href = appUrl(entry.payload.place ? 'leltar/beallitasok' : 'leltar/' + entry.id);
+        link.textContent = name;
+        const status = document.createTextNode(' · ' + OfflineOutbox.labels[entry.state]);
+        line.append(link, status);
+        if (entry.detail) line.append(document.createTextNode(' · ' + entry.detail));
+        if (entry.state === 'conflict' && !readOnly() && !entry.payload.place && !entry.payload.draft) {
+            const compare = document.createElement('button');
+            compare.type = 'button'; compare.textContent = 'Lomtárművelet összehasonlítása';
+            compare.onclick = async () => {
+                try {
+                    const fresh = await api('items/' + entry.id);
+                    const state = fresh.trashed ? 'a lomtárban van' : 'a leltárban van';
+                    const wanted = entry.payload.trashed ? 'Lomtárba helyezed a szerver változatát?' : 'Visszaállítod a szerver változatát?';
+                    if (confirm(`Szerveren: ${fresh.name}, ${state}.\n${wanted}`)) {
+                        await OfflineOutbox.resolveTrash(entry, fresh);
+                        await redraw();
+                    }
+                } catch (error) { warn(error); }
+            };
+            line.append(' ', compare);
+        }
+        if (entry.payload.place && entry.state === 'conflict' && !readOnly()) {
+            const compare = document.createElement('button');
+            compare.type = 'button'; compare.textContent = 'Helyszín összehasonlítása';
+            compare.onclick = async () => {
+                try {
+                    const current = (await api('places')).find(place => place.id === entry.id);
+                    if (!current) throw new Error('Ez a helyszínazonosító nincs a szerveren. Ellenőrizd, foglalt-e a név.');
+                    if (confirm(`Szerveren: ${current.name}\nTelefonon: ${name}\nA telefonon lévő nevet küldöd el?`)) {
+                        await OfflineOutbox.storePlace(entry.id, name, current.name, entry, true);
+                        await redraw();
+                    }
+                } catch (error) { warn(error); }
+            };
+            line.append(' ', compare);
+        }
+        if (OfflineOutbox.editable(entry)) {
+            const discard = document.createElement('button');
+            discard.type = 'button'; discard.textContent = 'Helyi módosítás elvetése';
+            discard.onclick = async () => {
+                if (!confirm(`Elveted a helyi módosítást és a hozzá tartozó fel nem töltött fotókat? ${name}`)) return;
+                try {
+                    await OfflineOutbox.discard(entry);
+                    if (page === entry.id) location.replace(rootPage);
+                    else await redraw();
+                } catch (error) { warn(error); }
+            };
+            line.append(' ', discard);
+        }
+        list.append(line);
+    }
+}
+
+const redraw = () => showInventory(availability);
+const offerSync = manual => OfflineOutbox.offer({manual, wifi:confirmPhotoWifi, onError:warn,
+    onChange:finished => {
+        if (finished) OfflineInventory.refreshSoon();
+        redraw().catch(warn);
+    }}).catch(warn);
+
+outboxPanel.querySelector('[data-sync]').onclick = () => offerSync(true);
+outboxPanel.querySelector('[data-export]').onclick = async () => {
+    try {
+        const url = URL.createObjectURL(await OfflineOutbox.exportFile());
+        const download = document.createElement('a');
+        download.href = url;
+        download.download = 'otthontar-helyi-mentes.otthontar';
+        document.body.append(download); download.click(); download.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 60000);
+    } catch (error) { warn(error); }
+};
+outboxPanel.querySelector('[data-import]').onchange = async event => {
+    const file = event.target.files[0];
+    if (!file) return;
+    try {
+        const count = await OfflineOutbox.importFile(file);
+        await redraw();
+        confirmChange(`${count} helyi mentés visszaállítva.`);
+    } catch (error) { warn(error); }
+    finally { event.target.value = ''; }
+};
+
 async function showInventory(target, status) {
     const revision = ++loadRevision;
     const filters = savedFilters();
     const login = document.querySelector('#offline-login');
+    const query = lists.has(page) ? {trash} : /^[0-9a-f-]{36}$/i.test(page) ? {id:page} : {catalog:true};
+    OfflineOutbox.connection(target === 'online');
     if (target === 'locked') {
         availability = target;
         OfflineInventoryStore.lock();
+        const syncDialog = document.querySelector('#sync-dialog');
+        if (syncDialog.open) syncDialog.close();
+        drawOutbox();
         if (photoDialog.open) photoDialog.close();
         releaseOriginal();
         OfflineInventory.releasePreviews(content.querySelector('.cards'));
@@ -652,17 +940,21 @@ async function showInventory(target, status) {
         return;
     }
 
-    let data;
+    let data, entries = [];
     if (target === 'online') {
         const signal = AbortSignal.timeout(10000);
         try {
-            await AccountAuth.init({signal});
+            const account = await AccountAuth.init({signal});
+            if (OfflineInventory.enabled) {
+                OfflineInventoryStore.authorize(account.id);
+                entries = await OfflineOutbox.read();
+            }
             const [locations, choices, view] = await Promise.all([
                 api('places', {signal}), api('actions', {signal}),
                 lists.has(page) ? api('items?trash=' + trash, {signal})
-                    : ['uj','helyszinek','beallitasok'].includes(page) ? null : api('items/' + page, {signal})
+                    : ['uj','helyszinek','beallitasok'].includes(page) || queued(page) ? null : api('items/' + page, {signal})
             ]);
-            data = {places:locations, actions:choices, item:view, rows:view};
+            data = {places:locations, actions:choices, item:view, rows:lists.has(page) ? view : null};
         } catch (error) {
             if (revision !== loadRevision) return;
             if ([401,403].includes(error.status)) return showInventory('locked', error.status);
@@ -670,12 +962,14 @@ async function showInventory(target, status) {
             throw error;
         }
     } else {
-        const query = lists.has(page) ? {trash}
-            : /^[0-9a-f-]{36}$/i.test(page) ? {id:page} : null;
-        data = query && await OfflineInventory.read(query);
+        entries = await OfflineOutbox.read();
+        data = await OfflineInventory.read(query);
+        if (data && !lists.has(page)) data.rows = null;
     }
     if (revision !== loadRevision) return;
     availability = target;
+    if (OfflineInventory.enabled) data = OfflineOutbox.merge(data, query, target === 'online');
+    drawOutbox(entries);
     content.hidden = false;
     login.hidden = true;
     if (readOnly()) {
@@ -683,7 +977,7 @@ async function showInventory(target, status) {
         releaseOriginal();
         const lastUpdate = data?.lastUpdated ? ' A helyi másolat frissítve: '
             + new Intl.DateTimeFormat('hu-HU', {dateStyle:'short', timeStyle:'short'}).format(data.lastUpdated) + '.' : '';
-        setOfflineStatus('A szerver nem érhető el. Az offline leltár csak olvasható.' + lastUpdate);
+        setOfflineStatus('A szerver nem érhető el. A telepített app helyben menti a módosításokat.' + lastUpdate);
     } else {
         setOfflineStatus('');
     }
@@ -696,7 +990,7 @@ async function showInventory(target, status) {
         location.reload();
         return;
     }
-    if (!data || (!lists.has(page) && target === 'offline' && !data.item)) {
+    if (!data || (query.id && !data.item)) {
         const message = data ? 'Ez a tárgy még nem szerepel a helyi másolatban.'
             : lists.has(page) ? 'Nincs használható offline másolat ezen az eszközön.'
             : 'Ez a nézet szerverkapcsolatot igényel.';
@@ -704,7 +998,7 @@ async function showInventory(target, status) {
         return;
     }
     ({places, actions} = data);
-    if (lists.has(page)) await list(filters, data.rows);
+    if (lists.has(page)) { dirty = () => false; await list(filters, data.rows); }
     else if (['helyszinek','beallitasok'].includes(page)) showPlaces();
     else editor(page === 'uj' ? {} : data.item);
 }
@@ -726,10 +1020,10 @@ async function showInventory(target, status) {
     } finally {
         content.removeAttribute('aria-busy');
         OfflineInventory.watch(async (target, status) => {
-            if (availability !== target) {
-                try { await showInventory(target, status); }
-                catch (error) { warn(error); }
-            }
+            try {
+                if (availability !== target) await showInventory(target, status);
+                if (availability === 'online' && target === 'online' && document.body.dataset.offlineShell !== 'true') offerSync(false);
+            } catch (error) { warn(error); }
         });
     }
 })();
