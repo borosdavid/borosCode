@@ -2,6 +2,14 @@
 
 **Frissítve:** 2026-12-01. Ez a `main` ágon karbantartott állapotfelvétel, nem élő szervermonitor és nem a `main` kódjának funkciólistája.
 
+## Otthontár 03 – Offline szerkesztés és jóváhagyott szinkron – 2026-12-01
+
+**Státusz: Fejlesztés alatt.** A telepített PWA-ban tárgyat és helyszínt lehet létrehozni és szerkeszteni. A helyi sor megőrzi a lomtárműveletet, a költöztetést, az eladás adatait, az eredeti JPEG-eket és az előnézeteket. A felhasználó a becsült adatmennyiség kijelzése után hagyja jóvá a feltöltést. Van Wi-Fi-feltétel, ütközésfeloldás és visszaimportálható mentés. [Dev-commit](https://github.com/borosdavid/borosCode/commit/a682cf162e51761fb204607e98ad8128d4edc4fb)
+
+**Ellenőrzés.** A 25 helyi Maven-teszt, a Chromium- és Edge-PWA-próba és a MySQL 8.4.8, 9.7.4, valamint 26.10.0.1 integrációs tesztjei sikeresek. A próbák lefedték a 10 tárgy és 20 fotó helyi mentését, az exportot és importot, a megszakadt nyugtát, a konfliktust, illetve a 105 MB-os csomag Wi-Fi-feltételét és 413-as hibáját. [GitHub Actions](https://github.com/borosdavid/borosCode/actions/runs/46643829055)
+
+**Kézi próba.** A valódi iPhone-os és androidos kamera-, háttértár- és hálózati próba a védett dev HTTPS-példányon nyitott. A 03 a fejlesztői ágon érhető el. Az eszközpróbákhoz a kód melletti útmutató használható. [Próbamenet](https://github.com/borosdavid/borosCode/blob/a682cf162e51761fb204607e98ad8128d4edc4fb/docs/offline-szerkesztes-03.md)
+
 ## Otthontár 02 – Automatikus offline előnézetek a leltárban – 2026-12-01
 
 **Státusz: Fejlesztés alatt.** A módosított 02 megvalósítása elkészült a [`dev` ágon](https://github.com/borosdavid/borosCode/commit/e60f652a739cc29aea7eb8a213e7d4b22db10aa5). A telepített iPhone-os és androidos PWA a megszokott leltárban bármely működő internetkapcsolaton automatikusan tölti és tárolja a kis előnézeteket. Offline ugyanaz a lista, kereső, szűrők, adatlap és galéria használható. Az adatlap az eredeti fájlméretet offline is megmutatja, az eredeti kép online külön megnyitható vagy letölthető. A külön offline menü megszűnt. A 02-ben offline a leltár olvasható. [02-es prompt](https://github.com/borosdavid/borosCode-knowledge/blob/main/projects/otthontar/prompts/02-TELJES-OFFLINE-LELTAR-ELOZETEK.md)
