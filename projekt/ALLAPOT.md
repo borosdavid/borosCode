@@ -2,9 +2,13 @@
 
 **Frissítve:** 2026-12-01. Ez a `main` ágon karbantartott állapotfelvétel, nem élő szervermonitor és nem a `main` kódjának funkciólistája.
 
+## Otthontár 02–03 – Automatikus előnézet és jóváhagyott feltöltés – 2026-12-01
+
+A telepített mobilapp minden elérhető hálózaton automatikusan letölti és helyben tárolja az előnézeteket. Az eredeti fájlméret a tárgyadatlapon offline is látható, az eredeti kép online megtekinthető vagy külön letölthető. A letöltési kapcsoló és a külön offline letöltési beállítások kikerülnek. A 03-ban az offline adatok és fotók helyben maradnak. Bármilyen internetkapcsolat visszatérésekor a várható adatmennyiség kijelzése után az app jóváhagyást kér a feltöltéshez. A megvalósítás kiinduló állapota a [dev `720ee07`](https://github.com/borosdavid/borosCode/commit/720ee0797e5dbe81ece829b326c9ead90237e309). Az új felületi és szinkronkövetelmények tervezettek. [02](https://github.com/borosdavid/borosCode-knowledge/blob/main/projects/otthontar/prompts/02-TELJES-OFFLINE-LELTAR-ELOZETEK.md) · [03](https://github.com/borosdavid/borosCode-knowledge/blob/main/projects/otthontar/prompts/03-OFFLINE-MODOSITAS-KAMERA-SZINKRON.md)
+
 ## Otthontár 02 – Automatikus offline leltár a közös felületen – 2026-12-01
 
-Dávid kérése alapján az offline leltár a meglévő leltárnézetben működjön. A külön Offline leltár menüpont és kézi indítás helyét az engedélyezett eszközön automatikus letöltés és visszakapcsolódás utáni folytatás veszi át. A 02 offline olvasást ad, a 03 ugyanezen a felületen offline mentést és automatikus szinkront. Az offline funkció kizárólag a telepített mobilappban él. A Beállításokban a mobilnetes másolatfrissítés alapból kikapcsolt. Szerverkieséskor használható az ellenőrzött helyi másolat. A szerveren tárolt eredetik online, egyedi megtekintésre vagy felhasználói mentésre tölthetők le. Az app a megtekintési példányt bezáráskor felszabadítja. Az ismeretlen kapcsolattípus egyszeri jóváhagyása és a 03 kisebb függő feltöltéseinek szabálya nyitott. A [jelenlegi dev-kód](https://github.com/borosdavid/borosCode/commit/720ee0797e5dbe81ece829b326c9ead90237e309) külön offline felülettel rendelkezik. **Státusz: dokumentált követelmény, felületi megvalósítás tervezett.** [02-es prompt](https://github.com/borosdavid/borosCode-knowledge/blob/main/projects/otthontar/prompts/02-TELJES-OFFLINE-LELTAR-ELOZETEK.md)
+A közös leltárnézet és a telepített mobilapp offline hatóköre a műszaki kiindulópont. A mobilnetes kapcsolóra és a felküldés automatikus indítására vonatkozó korábbi döntést a fenti jóváhagyott működés váltja fel.
 
 ## Otthontár 02 – Offline leltár és előnézetek – 2026-11-30
 

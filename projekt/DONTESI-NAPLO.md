@@ -29,7 +29,8 @@ Hiteles forrás: a `main` ág. A napló az elfogadott irányokat és a még eld�
 | D-021 | Első naptári használhatósági fejlesztés a leltárból indított többtárgyas költözés | Elfogadott működési irány, tervezett megvalósítás | 2026-11-30 |
 | D-022 | Naptár és nagy fotófeltöltés felhasználói próbája a teszt ágon | Elfogadott erre a változatra | 2026-11-30 |
 | D-023 | Egységes Otthontár-promptazonosítók | Felhasználói kérés alapján rendezve | 2026-11-30 |
-| D-024 | Automatikus offline leltár a közös leltárnézetben | Telepített PWA, mobilnetes kapcsoló és előnézet-tárolás elfogadva, egyes részletek nyitottak | 2026-12-01 |
+| D-024 | Offline leltár a közös leltárnézetben | A felületi és mobilos hatókör elfogadva, a hálózati kapcsolót és a felküldést D-025 pontosítja | 2026-12-01 |
+| D-025 | Automatikus fotóelőnézet és jóváhagyott offline feltöltés | Elfogadott fejlesztési követelmény | 2026-12-01 |
 
 ## D-001 – Fejlesztési és tesztágak
 
@@ -289,4 +290,10 @@ Dávid kérte az eredeti promptszámozás egységesítését a következő fejle
 
 ## D-024 – Automatikus offline leltár a közös leltárnézetben
 
+A letöltési beállításokat és az automatikus felküldést a D-025 döntés váltotta fel.
+
 A felhasználó kérésére az offline böngészés a meglévő leltárnézetből érhető el, automatikus előkészítéssel és frissítéssel. A külön Offline leltár menüpont a korábbi [dev-kiinduló állapot része](https://github.com/borosdavid/borosCode/blob/720ee0797e5dbe81ece829b326c9ead90237e309/docs/offline-leltar-02.md). A 03 ugyanebben a nézetben ad helyi szerkesztést és automatikus szinkront. Az offline funkció kizárólag a telepített mobilappban él. A Beállításokban a mobilnetes másolatfrissítés alapból kikapcsolt. Szerverkieséskor használható az ellenőrzött helyi másolat. A szerveren tárolt eredetik online, egyedi megtekintésre vagy felhasználói mentésre tölthetők le. Az app a megtekintési példányt bezáráskor felszabadítja. Az ismeretlen kapcsolattípus egyszeri jóváhagyása és a 03 kisebb függő feltöltéseinek szabálya nyitott. [02-es prompt](https://github.com/borosdavid/borosCode-knowledge/blob/main/projects/otthontar/prompts/02-TELJES-OFFLINE-LELTAR-ELOZETEK.md) [Központi döntés](https://github.com/borosdavid/borosCode-knowledge/blob/main/knowledge/DONTESI_NAPLO.md#2026-12-01--offline-leltár-az-online-leltár-felületén)
+
+## D-025 – Automatikus fotóelőnézet és jóváhagyott offline feltöltés
+
+A telepített mobilapp minden elérhető hálózaton automatikusan letölti és helyben tárolja az előnézeteket. Az eredeti fájlméret a tárgyadatlapon offline is látható, az eredeti kép online megtekinthető vagy külön letölthető. A letöltési kapcsoló és a külön offline letöltési beállítások kikerülnek. A 03-ban az offline adatok és fotók helyben maradnak. Bármilyen internetkapcsolat visszatérésekor a várható adatmennyiség kijelzése után az app jóváhagyást kér a feltöltéshez. A korábbi 100 MB feletti Wi-Fi-feltétel a tényleges fotófeltöltéshez továbbra is szerepel a 03-ban. [Tudástár döntése](https://github.com/borosdavid/borosCode-knowledge/blob/main/knowledge/DONTESI_NAPLO.md#2026-12-01--automatikus-előnézet-jóváhagyott-offline-feltöltés)
