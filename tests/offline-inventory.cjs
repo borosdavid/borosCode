@@ -105,6 +105,11 @@ async function checkOffline(browser, origin, fixture) {
     await context.addInitScript(() => Object.defineProperty(navigator, 'standalone', {value:true}));
     try {
         const page = await context.newPage();
+        async function reconnect() {
+            await context.setOffline(false);
+            await page.locator('body[data-offline-shell="false"]').waitFor();
+            await page.waitForLoadState('load');
+        }
         const jpeg = await page.evaluate(() => document.createElement('canvas').toDataURL('image/jpeg'));
         fixture.reset(Buffer.from(jpeg.split(',')[1], 'base64'));
         await page.goto(origin + '/leltar');
@@ -132,6 +137,11 @@ async function checkOffline(browser, origin, fixture) {
         const secondPreview = page.locator('#gallery figure').nth(1);
         await secondPreview.scrollIntoViewIfNeeded();
         await secondPreview.locator('img[src^="blob:"]').waitFor();
+        await page.waitForFunction(() => document.querySelectorAll('#gallery img')[1]?.naturalWidth > 0);
+        await secondPreview.getByRole('button', {name:'Előnézet megnyitása:', exact:false}).click();
+        await page.locator('#original-photo img[src^="blob:"]').waitFor();
+        await page.getByRole('button', {name:'Bezárás'}).click();
+        assert.equal(fixture.requests.filter(row => row.type === 'original').length, 0);
         assert.equal(await page.locator('.photo-size').first().textContent(), '2,5 MB');
         assert.equal(await page.getByRole('button', {name:'Eredeti megtekintése'}).count(), 0);
         assert.equal(await page.getByRole('button', {name:'Mentés', exact:true}).count(), 0);
@@ -140,7 +150,7 @@ async function checkOffline(browser, origin, fixture) {
         await secondPreview.locator('img[src^="blob:"]').waitFor();
         assert.equal(new URL(page.url()).pathname, new URL(origin + '/leltar/' + fixture.itemId).pathname);
 
-        await context.setOffline(false);
+        await reconnect();
         await page.getByRole('button', {name:'Eredeti megtekintése'}).first().click();
         await page.locator('#original-photo img[src^="blob:"]').waitFor();
         assert.equal(fixture.requests.filter(row => row.type === 'original').length, 1);
@@ -157,8 +167,8 @@ async function checkOffline(browser, origin, fixture) {
         await context.setOffline(true);
         await page.goto(origin + '/leltar/lomtar');
         await page.getByRole('heading', {name:'Offline lomtári szék'}).waitFor();
-        await context.setOffline(false);
         fixture.imagesAvailable();
+        await reconnect();
         await untilStored(page, async () =>
             (await OfflineInventoryStore.state())?.active?.cursor.startsWith('2:'));
         await context.setOffline(true);
@@ -166,7 +176,7 @@ async function checkOffline(browser, origin, fixture) {
         await page.getByRole('heading', {name:'Offline új asztal'}).waitFor();
 
         if (new URL(origin).pathname === '/') {
-            await context.setOffline(false);
+            await reconnect();
             for (const [i,count] of [100, 1000, 5000].entries()) {
                 fixture.scale(count, i + 3);
                 await page.reload();
@@ -176,11 +186,10 @@ async function checkOffline(browser, origin, fixture) {
                 await page.goto(origin + '/leltar');
                 await page.getByRole('searchbox', {name:'Keresés', exact:true}).fill('Méretpróba ' + String(count).padStart(4, '0'));
                 await page.locator('.results').getByText('1 tárgy', {exact:true}).waitFor();
-                await context.setOffline(false);
+                await reconnect();
                 console.log('OK: imported and searched ' + count + ' fixture inventory entries.');
             }
-        }
-        await context.setOffline(false);
+        } else await reconnect();
         await page.goto(origin + '/leltar/beallitasok');
         await page.getByRole('button', {name:'Kijelentkezés'}).click();
         await page.waitForURL(origin + '/login');

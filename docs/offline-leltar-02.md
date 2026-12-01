@@ -2,7 +2,7 @@
 
 Az Otthontár főképernyőről elindított iPhone-os és androidos PWA-ja a **Tárgyak** nézet mellett automatikusan előkészíti a helyi leltárt. A letöltés Wi-Fi-n és mobilneten is működik. Szerverkieséskor a Tárgyak, Eladás, Költöztetés és Lomtár nézet az utolsó ellenőrzött helyi másolatból böngészhető. A kereső, szűrők, tárgyadatlap és kis fotók ugyanazon a felületen jelennek meg. Az offline adatlap olvasható, a nyitott online szerkesztő kitöltött mezői átmeneti kapcsolatvesztéskor a lapon maradnak.
 
-A fotók mellett az eredeti fájl mérete is látható offline. Online az **Eredeti megtekintése** egyetlen, átmeneti nagy képet nyit meg. A **Letöltés** az eredeti fájlt a készülék letöltései közé menti. A képadatok helyi másolatában a kis előnézet és az eredeti fájlméret marad. A naptár, a költözési tervek és a beállítási műveletek szerverkapcsolatot használnak. A tartós offline tárgy- és fotómentés a 03-as fázis része.
+A fotók mellett az eredeti fájl mérete is látható offline. A galériában az előnézetre koppintva a kis kép kapcsolat nélkül is külön megnyitható. Online az **Eredeti megtekintése** egyetlen, átmeneti nagy képet nyit meg. A **Letöltés** az eredeti fájlt a készülék letöltései közé menti. A képadatok helyi másolatában a kis előnézet és az eredeti fájlméret marad. A naptár, a költözési tervek és a beállítási műveletek szerverkapcsolatot használnak. A tartós offline tárgy- és fotómentés a 03-as fázis része.
 
 ## Szerver és helyi tárolás
 

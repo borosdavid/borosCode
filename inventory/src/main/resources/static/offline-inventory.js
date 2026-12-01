@@ -120,6 +120,7 @@ window.OfflineInventory = (() => {
     }
 
     async function download(account, token, signal, fresh, coordinated, onProgress) {
+        signal.throwIfAborted();
         let {job} = await store.start(account, token, fresh, coordinated);
         while (!job.finished) {
             onProgress(job);
@@ -179,9 +180,19 @@ window.OfflineInventory = (() => {
             if (!error.busy && !controller.signal.aborted) {
                 failures++;
                 retryAt = Date.now() + Math.min(60000, 2000 * 2 ** Math.min(failures, 5));
-                announce(error.name === 'QuotaExceededError'
-                    ? 'Kevés a hely az offline leltárhoz. A korábbi teljes másolat megmaradt, ha volt ilyen.'
-                    : 'Az offline másolat frissítése megszakadt. Az app automatikusan újrapróbálja.');
+                if (error.name === 'QuotaExceededError') {
+                    let capacity = '';
+                    try {
+                        const {usage, quota} = await navigator.storage.estimate();
+                        if (Number.isFinite(usage) && Number.isFinite(quota)) {
+                            const free = Math.max(0, Math.round((quota - usage) / 1000000));
+                            capacity = ` A böngésző szerint körülbelül ${free} MB hely maradt.`;
+                        }
+                    } catch { /* The browser may not report a capacity estimate. */ }
+                    announce('Kevés a hely az offline leltárhoz. A korábbi teljes másolat megmaradt, ha volt ilyen.' + capacity);
+                } else {
+                    announce('Az offline másolat frissítése megszakadt. Az app automatikusan újrapróbálja.');
+                }
             }
         } finally {
             try { await store.release(token); } catch { /* The lease also expires. */ }
@@ -208,7 +219,7 @@ window.OfflineInventory = (() => {
                 try {
                     account = await AccountAuth.init({interactive:false, signal:AbortSignal.timeout(5000)});
                 } catch (error) {
-                    await onAvailability(unavailable(error) ? 'offline' : 'locked');
+                    await onAvailability(unavailable(error) ? 'offline' : 'locked', error.status);
                     return;
                 }
                 await onAvailability('online');

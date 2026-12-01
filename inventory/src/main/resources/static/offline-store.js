@@ -182,10 +182,10 @@ window.OfflineInventoryStore = (() => {
         return run(['state', 'items'], 'readonly', async ({state, items}) => {
             const current = await request(state.get('inventory'));
             if (owner() !== account || current?.owner !== account || !current.active) return null;
-            const {generation, places, actions} = current.active;
+            const {generation, places, actions, time:lastUpdated} = current.active;
             if (query.id) {
                 const entry = await request(items.get([generation, query.id]));
-                return {places, actions, item: entry?.row};
+                return {places, actions, item: entry?.row, lastUpdated};
             }
             const rows = [];
             const names = new Map(places.map(place => [place.id, place.name]));
@@ -196,7 +196,7 @@ window.OfflineInventoryStore = (() => {
                 rows.push({id, name, location_id, status, action_id, destination_id, cover, trashed,
                     place: names.get(location_id)});
             });
-            return {places, actions, rows};
+            return {places, actions, rows, lastUpdated};
         });
     }
 

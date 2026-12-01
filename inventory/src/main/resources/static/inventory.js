@@ -44,6 +44,18 @@ function releaseOriginal() {
 photoDialog.addEventListener('close', releaseOriginal);
 window.addEventListener('pagehide', releaseOriginal);
 
+function viewPreview(preview) {
+    if (!preview.complete || !preview.naturalWidth) return;
+    releaseOriginal();
+    photoDialog.querySelector('h2').textContent = preview.alt;
+    photoDialog.querySelector('p').textContent = '';
+    const image = new Image();
+    image.alt = preview.alt;
+    image.src = preview.currentSrc;
+    photoFrame.append(image);
+    photoDialog.showModal();
+}
+
 async function viewOriginal(photo) {
     if (readOnly()) return;
     releaseOriginal();
@@ -58,7 +70,7 @@ async function viewOriginal(photo) {
             {cache:'no-store', signal:controller.signal});
         if ([401,403].includes(response.status)) {
             OfflineInventoryStore.lock();
-            await showInventory('locked');
+            await showInventory('locked', response.status);
             return;
         }
         if (!response.ok || !response.headers.get('Content-Type')?.startsWith('image/')) {
@@ -412,8 +424,9 @@ function editor(item) {
             const image = row.original ? `<img alt="${esc(row.label)}" src="${esc(row.src)}">`
                 : previewMarkup(row.key, row.label);
             const bytes = row.original ? (row.file || row.original).size : row.bytes;
-            figure.innerHTML = `<div class="photo-preview">${image}</div>
+            figure.innerHTML = `<button type="button" class="photo-preview" aria-label="Előnézet megnyitása: ${esc(row.label)}">${image}</button>
                 <figcaption>${esc(row.label)} <span class="photo-size">${photoSize(bytes)}</span></figcaption>`;
+            figure.querySelector('.photo-preview').onclick = () => viewPreview(figure.querySelector('img'));
             if (!readOnly()) {
                 const controls = document.createElement('div');
                 controls.className = 'actions';
@@ -621,18 +634,20 @@ function setOfflineStatus(text) {
     offlineStatus.hidden = !text;
 }
 
-async function showInventory(target) {
+async function showInventory(target, status) {
     const revision = ++loadRevision;
     const filters = savedFilters();
     const login = document.querySelector('#offline-login');
     if (target === 'locked') {
         availability = target;
+        OfflineInventoryStore.lock();
         if (photoDialog.open) photoDialog.close();
         releaseOriginal();
         OfflineInventory.releasePreviews(content.querySelector('.cards'));
         OfflineInventory.releasePreviews(content.querySelector('#gallery'));
         content.hidden = true;
-        setOfflineStatus('A leltár megnyitásához jelentkezz be újra.');
+        setOfflineStatus(status === 403 ? 'Ezzel a munkamenettel a helyi leltárhoz nincs hozzáférés.'
+            : 'A leltár megnyitásához jelentkezz be újra.');
         login.hidden = false;
         return;
     }
@@ -650,7 +665,7 @@ async function showInventory(target) {
             data = {places:locations, actions:choices, item:view, rows:view};
         } catch (error) {
             if (revision !== loadRevision) return;
-            if ([401,403].includes(error.status)) return showInventory('locked');
+            if ([401,403].includes(error.status)) return showInventory('locked', error.status);
             if (OfflineInventory.enabled && OfflineInventory.unavailable(error)) return showInventory('offline');
             throw error;
         }
@@ -666,7 +681,9 @@ async function showInventory(target) {
     if (readOnly()) {
         if (photoDialog.open) photoDialog.close();
         releaseOriginal();
-        setOfflineStatus('A szerver nem érhető el. Az offline leltár csak olvasható.');
+        const lastUpdate = data?.lastUpdated ? ' A helyi másolat frissítve: '
+            + new Intl.DateTimeFormat('hu-HU', {dateStyle:'short', timeStyle:'short'}).format(data.lastUpdated) + '.' : '';
+        setOfflineStatus('A szerver nem érhető el. Az offline leltár csak olvasható.' + lastUpdate);
     } else {
         setOfflineStatus('');
     }
@@ -708,9 +725,9 @@ async function showInventory(target) {
         content.innerHTML = heading + '<div class="empty"><p>A leltár nem töltődött be.</p><a class="card-link" href="">Újrapróbálás</a></div>';
     } finally {
         content.removeAttribute('aria-busy');
-        OfflineInventory.watch(async target => {
+        OfflineInventory.watch(async (target, status) => {
             if (availability !== target) {
-                try { await showInventory(target); }
+                try { await showInventory(target, status); }
                 catch (error) { warn(error); }
             }
         });
