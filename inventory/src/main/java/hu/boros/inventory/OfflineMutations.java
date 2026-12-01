@@ -42,6 +42,8 @@ class OfflineMutations {
   private final EntityManager entities;
   private final ObjectMapper json;
   private final Ledger ledger;
+  private final ItemRepository items;
+  private final PhotoRepository photos;
   private final PhotoUploads uploads;
   private final InventoryChanges changes;
 
@@ -50,12 +52,16 @@ class OfflineMutations {
       EntityManager entities,
       ObjectMapper json,
       Ledger ledger,
+      ItemRepository items,
+      PhotoRepository photos,
       PhotoUploads uploads,
       InventoryChanges changes) {
     this.db = db;
     this.entities = entities;
     this.json = json;
     this.ledger = ledger;
+    this.items = items;
+    this.photos = photos;
     this.uploads = uploads;
     this.changes = changes;
   }
@@ -195,9 +201,9 @@ class OfflineMutations {
                 })
             .toList();
     var removed = mutation.removedPhotos() == null ? Set.<UUID>of() : mutation.removedPhotos();
-    var photos = ledger.photoRecords.findByItemIdOrderByPositionAscIdAsc(id.toString());
+    var pictures = photos.findByItemIdOrderByPositionAscIdAsc(id.toString());
     var expected = new HashSet<String>();
-    for (var photo : photos) expected.add(photo.id);
+    for (var photo : pictures) expected.add(photo.id);
     var excluded = new HashSet<String>();
     for (UUID key : removed) {
       require(
@@ -212,7 +218,7 @@ class OfflineMutations {
     require(expected.equals(specified), "A fotólista időközben megváltozott.");
     var item = ledger.item(id);
 
-    for (var photo : photos) {
+    for (var photo : pictures) {
       if (excluded.contains(photo.id)) {
         db.update("insert into file_cleanup(id) values (?)", photo.id);
         entities.remove(photo);
@@ -220,7 +226,7 @@ class OfflineMutations {
     }
     entities.flush();
     if (excluded.contains(item.cover())) {
-      ledger.items.updateCover(id.toString(), order.isEmpty() ? null : order.getFirst());
+      items.updateCover(id.toString(), order.isEmpty() ? null : order.getFirst());
     }
   }
 }

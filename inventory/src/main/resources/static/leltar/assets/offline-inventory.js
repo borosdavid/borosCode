@@ -294,11 +294,11 @@ window.OfflineOutbox = (() => {
     }
 
     function merge(data, query, online) {
-        if (!data) return data;
+        const changes = [...rows.values()].filter(entry => !online || !settled(entry));
+        if (!data || !changes.length) return data;
         const places = new Map(data.places.map(place => [place.id, place]));
         const listing = data.rows && new Map(data.rows.map(row => [row.id, row]));
-        for (const entry of rows.values()) {
-            if (settled(entry) && online) continue;
+        for (const entry of changes) {
             if (entry.payload.place) places.set(entry.id, {id:entry.id, name:entry.payload.place.name});
             else if (query.id === entry.id) data.item = entry.row;
             else if (listing) {
@@ -308,7 +308,8 @@ window.OfflineOutbox = (() => {
         }
         data.places = [...places.values()].sort((a,b) => a.name.localeCompare(b.name, 'hu'));
         if (listing) data.rows = [...listing.values()].map(row => ({...row, place:places.get(row.location_id)?.name ?? row.place}))
-            .sort((a,b) => a.name.localeCompare(b.name, 'hu'));
+            .sort((a,b) => (online ? Number(a.status === 'SOLD') - Number(b.status === 'SOLD') : 0)
+                || a.name.localeCompare(b.name, 'hu'));
         return data;
     }
 
@@ -427,9 +428,13 @@ window.OfflineOutbox = (() => {
                 }
                 receipt = await post();
             }
+            const accepted = new Map((receipt?.item?.photos || []).map(photo => [photo.id, photo.originalBytes]));
             if (receipt?.format !== 1 || receipt.operation !== entry.operation
-                || (receipt.item || receipt.place)?.id !== entry.id
-                || !entry.photos.every(photo => uuid.test(receipt.photos?.[photo.key] || ''))) {
+                || (entry.payload.place ? receipt.place : receipt.item)?.id !== entry.id
+                || !entry.photos.every(photo => {
+                    const id = receipt.photos?.[photo.key];
+                    return uuid.test(id || '') && accepted.get(id) === photo.file.size;
+                })) {
                 throw new Error('A szerver nem adott ellenőrizhető mentési nyugtát.');
             }
             await permit(owner, entry, row => ({...row, state:'synced', receivedAt:Date.now(),

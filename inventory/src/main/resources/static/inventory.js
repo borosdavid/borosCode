@@ -268,7 +268,7 @@ function cardMarkup(item, sourceQuery, selected) {
     const entry = OfflineOutbox.get(item.id);
     const status = entry && OfflineOutbox.labels[entry.state];
     const cardActions = !canEdit() || (entry && (!OfflineOutbox.editable(entry) || entry.state === 'conflict')) ? details : trash
-        ? details + '<button data-action="restore">Visszaállítás</button>'
+        ? (OfflineInventory.enabled ? details : '') + '<button data-action="restore">Visszaállítás</button>'
             + (!readOnly() && !queued(item.id) ? '<button class="quiet danger" data-action="purge">Végleges törlés</button>' : '')
         : details + (moving ? '<button class="primary" data-action="move">Költöztetés végrehajtása</button>'
             : '<button class="quiet danger" data-action="trash">Lomtárba</button>');
