@@ -186,8 +186,11 @@ class OfflineMutations {
     }
     if (mutation.trashed() != null && (draft == null || mutation.trashed())) {
       ledger.transition(id, version, mutation.trashed() ? "trash" : "restore");
-      entities.clear();
     }
+    // Read the acknowledged view from flushed data. Photo associations can introduce
+    // an item proxy into the persistence context, which must not populate the receipt.
+    entities.flush();
+    entities.clear();
     return new Receipt(1, operation, ledger.item(id), null, mapping);
   }
 
@@ -201,6 +204,7 @@ class OfflineMutations {
                 })
             .toList();
     var removed = mutation.removedPhotos() == null ? Set.<UUID>of() : mutation.removedPhotos();
+    String cover = ledger.item(id).cover();
     var pictures = photos.findByItemIdOrderByPositionAscIdAsc(id.toString());
     var expected = new HashSet<String>();
     for (var photo : pictures) expected.add(photo.id);
@@ -216,16 +220,13 @@ class OfflineMutations {
         "Érvénytelen fotósorrend.");
     specified.addAll(excluded);
     require(expected.equals(specified), "A fotólista időközben megváltozott.");
-    var item = ledger.item(id);
-
     for (var photo : pictures) {
       if (excluded.contains(photo.id)) {
         db.update("insert into file_cleanup(id) values (?)", photo.id);
         entities.remove(photo);
       } else photo.position = order.indexOf(photo.id);
     }
-    entities.flush();
-    if (excluded.contains(item.cover())) {
+    if (excluded.contains(cover)) {
       items.updateCover(id.toString(), order.isEmpty() ? null : order.getFirst());
     }
   }

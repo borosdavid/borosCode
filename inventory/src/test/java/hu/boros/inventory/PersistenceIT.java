@@ -1698,6 +1698,7 @@ class PersistenceIT {
     assertStatus(200, created);
     var receipt = json.readTree(created.body());
     var item = receipt.get("item");
+    assertEquals(get("/api/items/" + id), item);
     assertEquals(receipt.get("photos").get(second), item.get("cover"));
     assertEquals(receipt.get("photos").get(second), item.get("photos").get(0).get("id"));
     assertEquals(receipt.get("photos").get(first), item.get("photos").get(1).get("id"));
