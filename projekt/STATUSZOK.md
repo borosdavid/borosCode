@@ -28,6 +28,6 @@ A fejlesztő feladatkezdéskor, érdemi állapotváltozáskor és átadáskor fr
 
 Összetett roadmapnél az összes leírt cél számít: egy részfeladat sikere nem teszi az egész tervet Tesztelhetővé vagy Elfogadottá. Kötelező eszközpróba vagy hozzáférés hiányában ne archiválj.
 
-A közös útmutatók (`00-KOZOS-UTASITASOK.md`, indexek és sablonok) nem végrehajtandó feladatok, ezért nem kapnak megvalósítási státuszt.
+A közös útmutatók (`OTH-GUIDE-00.md`, indexek és sablonok) nem végrehajtandó feladatok, ezért nem kapnak megvalósítási státuszt.
 
 A [projektállapot](ALLAPOT.md) összefoglalja az adatlapokat, nem vezet külön életciklust.

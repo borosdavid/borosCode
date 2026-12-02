@@ -33,6 +33,7 @@ Hiteles forrás: a `main` ág. A napló az elfogadott irányokat és a még eld�
 | D-025 | Automatikus fotóelőnézet és jóváhagyott offline feltöltés | Elfogadott fejlesztési követelmény | 2026-12-01 |
 | D-026 | A 06-os fotóletöltés előrevétele és a 04-es ellenőrzések időzítése | Felhasználói döntés | 2026-12-01 |
 | D-027 | Egyszemélyes Otthontár-átvétel a szerverfrissítések után | Felhasználói döntés | 2026-12-02 |
+| D-028 | Otthontár funkció- és sorrendazonosítók, összevont átvétel | Felhasználói döntés | 2026-12-02 |
 
 ## D-001 – Fejlesztési és tesztágak
 
@@ -280,7 +281,7 @@ Dávid jóváhagyta a meglévő PWA használatát Androidon. A korai online Chro
 
 ## D-021 – Több tárgyból összeállított költözés a leltárból
 
-Dávid megerősítette a többtárgyas leltári költözés szabályait. A külön kiindulási címek külön költözések, a dátum nélküli piszkozat a két nézetből érhető el, a végrehajtás külön indul, a hátralévő tárgyak a terven belül ütemezhetők át, és lezárt tervhez is hozzáadható tétel. Az eladási terv tárgyankénti figyelmeztetés, azonos költöztetési folyamattal. Elkészült a feladatprompt, a megvalósítás tervezett. A Következő teendők nézet későbbi felvetésként szerepel. [Feladatprompt](https://github.com/borosdavid/borosCode-knowledge/blob/main/projects/otthontar/prompts/01I-LELTAR-TOMEGES-KOLTOZESTERVEZES.md)
+Dávid megerősítette a többtárgyas leltári költözés szabályait. A külön kiindulási címek külön költözések, a dátum nélküli piszkozat a két nézetből érhető el, a végrehajtás külön indul, a hátralévő tárgyak a terven belül ütemezhetők át, és lezárt tervhez is hozzáadható tétel. Az eladási terv tárgyankénti figyelmeztetés, azonos költöztetési folyamattal. Elkészült a feladatprompt, a megvalósítás tervezett. A Következő teendők nézet későbbi felvetésként szerepel. [Feladatprompt](https://github.com/borosdavid/borosCode-knowledge/blob/main/projects/otthontar/prompts/megvalositott/OTH-CAL-10.md)
 
 ## D-022 – Naptár és nagy fotófeltöltés a teszt ágon
 
@@ -294,7 +295,7 @@ Dávid kérte az eredeti promptszámozás egységesítését a következő fejle
 
 A letöltési beállításokat és az automatikus felküldést a D-025 döntés váltotta fel.
 
-A felhasználó kérésére az offline böngészés a meglévő leltárnézetből érhető el, automatikus előkészítéssel és frissítéssel. A külön Offline leltár menüpont a korábbi [dev-kiinduló állapot része](https://github.com/borosdavid/borosCode/blob/720ee0797e5dbe81ece829b326c9ead90237e309/docs/offline-leltar-02.md). A 03 ugyanebben a nézetben ad helyi szerkesztést és automatikus szinkront. Az offline funkció kizárólag a telepített mobilappban él. A Beállításokban a mobilnetes másolatfrissítés alapból kikapcsolt. Szerverkieséskor használható az ellenőrzött helyi másolat. A szerveren tárolt eredetik online, egyedi megtekintésre vagy felhasználói mentésre tölthetők le. Az app a megtekintési példányt bezáráskor felszabadítja. Az ismeretlen kapcsolattípus egyszeri jóváhagyása és a 03 kisebb függő feltöltéseinek szabálya nyitott. [02-es prompt](https://github.com/borosdavid/borosCode-knowledge/blob/main/projects/otthontar/prompts/02-TELJES-OFFLINE-LELTAR-ELOZETEK.md) [Központi döntés](https://github.com/borosdavid/borosCode-knowledge/blob/main/knowledge/DONTESI_NAPLO.md#2026-12-01--offline-leltár-az-online-leltár-felületén)
+A felhasználó kérésére az offline böngészés a meglévő leltárnézetből érhető el, automatikus előkészítéssel és frissítéssel. A külön Offline leltár menüpont a korábbi [dev-kiinduló állapot része](https://github.com/borosdavid/borosCode/blob/720ee0797e5dbe81ece829b326c9ead90237e309/docs/offline-leltar-02.md). A 03 ugyanebben a nézetben ad helyi szerkesztést és automatikus szinkront. Az offline funkció kizárólag a telepített mobilappban él. A Beállításokban a mobilnetes másolatfrissítés alapból kikapcsolt. Szerverkieséskor használható az ellenőrzött helyi másolat. A szerveren tárolt eredetik online, egyedi megtekintésre vagy felhasználói mentésre tölthetők le. Az app a megtekintési példányt bezáráskor felszabadítja. Az ismeretlen kapcsolattípus egyszeri jóváhagyása és a 03 kisebb függő feltöltéseinek szabálya nyitott. [02-es prompt](https://github.com/borosdavid/borosCode-knowledge/blob/main/projects/otthontar/prompts/megvalositott/OTH-OFFLINE-11.md) [Központi döntés](https://github.com/borosdavid/borosCode-knowledge/blob/main/knowledge/DONTESI_NAPLO.md#2026-12-01--offline-leltár-az-online-leltár-felületén)
 
 ## D-025 – Automatikus fotóelőnézet és jóváhagyott offline feltöltés
 
@@ -314,4 +315,14 @@ Dávid kérésére az önálló 06-os fotóletöltési fejlesztés előbbre ker�
 
 **Megfontolt alternatíva:** az egyes fázisok összes kézi próbájának külön, teljes körű futtatása minden eszközön. A 08 az eszköz használatához és a megváltozott funkcióhoz igazítja az ismétlést. A még el nem végzett élő próbák megőrzik a nyitott státuszukat.
 
-**Forrás:** a felhasználó 2026-12-02-i kérése. [Összevont 08-as próba](https://github.com/borosdavid/borosCode-knowledge/blob/main/projects/otthontar/prompts/08-SAJAT-ATVETEL-NYITOTT-TESZTEK.md) · [05-ös üzemeltetési leírás](https://github.com/borosdavid/borosCode/blob/5cb881f4ec6a1cebd214bea381a2b75772449115/docs/ubuntu-telepites-helyreallitas-05.md).
+**Forrás:** a felhasználó 2026-12-02-i kérése. [Összevont 08-as próba](https://github.com/borosdavid/borosCode-knowledge/blob/main/projects/otthontar/prompts/OTH-TEST-17.md) · [05-ös üzemeltetési leírás](https://github.com/borosdavid/borosCode/blob/5cb881f4ec6a1cebd214bea381a2b75772449115/docs/ubuntu-telepites-helyreallitas-05.md).
+
+## D-028 – Funkció és sorrend az Otthontár-promptnevekben
+
+**Döntés.** Az Otthontár promptazonosítója `OTH-TÉMA-NN`. A téma a funkció, az NN a teljes sor ajánlott végrehajtási helye. A 06-ig elkészült munka kódbizonyítéka a saját funkciólapján olvasható. A nyitott tételeket az OTH-TEST-17 egyesíti.
+
+**Indok.** A feladat már a nevéből felismerhető. Egyetlen nyitott körből követhető az elfogadás, az eredeti követelmények és fázisszámok visszakereshetők.
+
+**Korábbi megoldás.** A D-023 szerinti szám- és betűs fázisok a régi keresések és hivatkozások értelmezéséhez maradnak.
+
+**Forrás.** Dávid 2026-12-02-i kérése. [Promptindex](https://github.com/borosdavid/borosCode-knowledge/blob/main/projects/otthontar/prompts/README.md).

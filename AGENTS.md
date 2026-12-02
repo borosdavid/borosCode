@@ -18,7 +18,7 @@ A felhasználó 2026. november 17-i utasítása:
 
 **2026-11-24-i felhasználói döntés (a régi 2026-11-17-i szabály helyébe lép):** az Otthontár promptjai és roadmapjei, beleértve a `kesz/` archívumokat és indexeket, kizárólag a **privát** [`borosdavid/borosCode-knowledge/main/projects/otthontar/`](https://github.com/borosdavid/borosCode-knowledge/tree/main/projects/otthontar) repo alatt szerkesztendők. A kódrepo `prompts/` és `roadmap/` régi fájljai csak átirányítók; a `dev` és `teszt` ágon esetleg megmaradt régi másolatok nem hitelesek.
 
-- Feladatkezdéskor olvasd el a privát tudástár `AGENTS.md`, `projects/otthontar/README.md`, `projects/otthontar/prompts/00-KOZOS-UTASITASOK.md` és a kiválasztott prompt **legfrissebb main** változatát, és jegyezd fel a tudástár commitját. Ehhez a helyi/Ubuntu Codexnek külön privát GitHub-hozzáférés vagy friss klón kell. Ha nincs, kérj hozzáférést; ne használj elavult másolatot.
+- Feladatkezdéskor olvasd el a privát tudástár `AGENTS.md`, `projects/otthontar/README.md`, `projects/otthontar/prompts/OTH-GUIDE-00.md` és a kiválasztott prompt **legfrissebb main** változatát, és jegyezd fel a tudástár commitját. Ehhez a helyi/Ubuntu Codexnek külön privát GitHub-hozzáférés vagy friss klón kell. Ha nincs, kérj hozzáférést; ne használj elavult másolatot.
 - Új promptot, roadmapet és archiválást a privát tudástár `main` ágába commitolj. A részletes projektstátuszok és döntési bizonyítékok továbbra is a `borosCode/main/projekt/` mappában élnek, a közös keresztprojektes állapot pedig a privát tudástárban hivatkozik rájuk. A terv nincs automatikusan megvalósítva.
 - Az alkalmazásfejlesztés továbbra is a `dev` ágra kerül; a `teszt` ágra csak az ellenőrzött átadási feltételek után emelj át. Ne merge-öld a teljes privát tudástárat az alkalmazáskódba.
 - A műszaki dokumentáció, API, tesztjegyzőkönyvek és kiadási útmutatók a hozzájuk tartozó kódot követik: `dev`, majd ellenőrzött `teszt`, külön kiadáskor `main`.
@@ -47,7 +47,7 @@ Ezt a feladat lezárásának részeként végezd el külön kérés nélkül, a 
 
 Az áthelyezett leírást őrizd meg teljes egészében. Egészítsd ki lezárási dátummal, a megvalósító commit(ok)/PR hivatkozásával, a teszteredményekkel és az átadási dokumentum helyével. Ne találj ki bizonyítékot. Az aktív szülőindexből a befejezett feladatot vedd ki az aktív sorrendből, és hivatkozd az archívum indexében. Javítsd a befelé és kifelé mutató relatív linkeket és a régi útvonalra hivatkozó dokumentumokat/szkripteket. Azonos nevű meglévő archív fájlt ne írj felül.
 
-A privát tudástár `README.md` indexei, a `projects/otthontar/prompts/00-KOZOS-UTASITASOK.md` és a `projects/otthontar/prompts/SABLON.md` az aktív mappában maradnak, mert folyamatosan használt útmutatók. Újranyitott feladatnál a leírás visszakerülhet az aktív mappába, a korábbi lezárási előzmény megőrzésével. Az archiválás nem helyettesíti a `teszt` ágra emelés külön feltételeit.
+A privát tudástár `README.md` indexei, a `projects/otthontar/prompts/OTH-GUIDE-00.md` és a `projects/otthontar/prompts/SABLON.md` az aktív mappában maradnak, mert folyamatosan használt útmutatók. Újranyitott feladatnál a leírás visszakerülhet az aktív mappába, a korábbi lezárási előzmény megőrzésével. Az archiválás nem helyettesíti a `teszt` ágra emelés külön feltételeit.
 
 ## Feladatok nyomon követése
 

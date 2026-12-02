@@ -2,7 +2,7 @@
 
 **Ez csak átirányító, nem végrehajtható prompt és nem hiteles roadmap.**
 
-A legfrissebb tartalom: [prompts/02-TELJES-OFFLINE-LELTAR-ELOZETEK.md](https://github.com/borosdavid/borosCode-knowledge/blob/main/projects/otthontar/prompts/02-TELJES-OFFLINE-LELTAR-ELOZETEK.md)
+A legfrissebb tartalom: [megvalositott/OTH-OFFLINE-11.md](https://github.com/borosdavid/borosCode-knowledge/blob/main/projects/otthontar/prompts/megvalositott/OTH-OFFLINE-11.md)
 
 Az érvényes változat a **privát** `borosdavid/borosCode-knowledge` repository `main` ágán van. A Codexnek a valódi privát fájlt és annak `AGENTS.md` munkarendjét kell beolvasnia. Ha nincs hozzáférés, kérj jogosultságot; ne a régi commitot vagy ezt a hivatkozót hajtsd végre.
 

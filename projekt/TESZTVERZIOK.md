@@ -57,6 +57,10 @@ git ls-remote origin refs/heads/teszt "refs/tags/$test_version" "refs/tags/$test
 
 Annotált tagnél a nyers tag objektum SHA-ja eltér a commit SHA-jától; a `^{}` végű, feloldott távoli hivatkozást hasonlítsd a tesztcommithoz. Sikertelen vagy ütköző push után vizsgáld meg a távoli állapotot; ne használj force push-t, és ne törölj/írj át kiadott címkét.
 
-## Jelenlegi helyzet – 2026-11-17
+## Ellenőrzött tesztverzió – 2026-12-02
+
+A `teszt-2026.12.02.1` annotált címke a meglévő fejlesztések egyesített, elkülönített asztali tesztverziója. [Átadási lap](https://github.com/borosdavid/borosCode/blob/teszt-2026.12.02.1/docs/tesztkiadasok/teszt-2026.12.02.1.md) · [Sikeres kiadási CI](https://github.com/borosdavid/borosCode/actions/runs/46840654865).
+
+## Korábbi állapotfelvétel – 2026-11-17
 
 A GitHub tags és releases lekérdezése üres eredményt adott. A jelenlegi PWA még nem teljesíti a telefonos átadás feltételeit, ezért **most nem hoztunk létre tesztkiadási címkét**. A keretrend és a sablon készen áll a következő valódi átadáshoz. A munkarendi dokumentáció változásai nem alkalmazás-tesztkiadások.

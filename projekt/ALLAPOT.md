@@ -2,13 +2,21 @@
 
 **Frissítve:** 2026-12-02. Ez a `main` ágon karbantartott állapotfelvétel, nem élő szervermonitor és nem a `main` kódjának funkciólistája.
 
+## Otthontár – teszt-2026.12.02.1 és rendezett promptok – 2026-12-02
+
+**Státusz: Tesztelhető elkülönített, asztali környezetben.** A meglévő fejlesztések a `teszt` ágra kerültek. Az annotált `teszt-2026.12.02.1` címke ezt a pontos commitot jelöli: [`e981354cd3f407ef667910963593a47e8c9c9d0b`](https://github.com/borosdavid/borosCode/commit/e981354cd3f407ef667910963593a47e8c9c9d0b). Az összevonás megtartotta a tesztág saját Ubuntu-frissítő választási lehetőségét. [Címke](https://github.com/borosdavid/borosCode/tree/teszt-2026.12.02.1) · [Átadási lap](https://github.com/borosdavid/borosCode/blob/teszt-2026.12.02.1/docs/tesztkiadasok/teszt-2026.12.02.1.md)
+
+**Ellenőrzés.** A kiadási commit hét CI-feladata sikeres, köztük a három MySQL-integráció, a Chromium és Edge, a Windows PowerShell, az Ubuntu-mentés és az elkülönített DB- és fotó-visszaállítás. [GitHub Actions](https://github.com/borosdavid/borosCode/actions/runs/46840654865)
+
+**Hátralévő.** Az [OTH-TEST-17](https://github.com/borosdavid/borosCode-knowledge/blob/main/projects/otthontar/prompts/OTH-TEST-17.md) vezeti a saját fiókos átvételt, az otthoni Ubuntu és mentés ellenőrzését, az élő MySQL-váltás előkészítését és a védett eszközpróbát.
+
 ## Otthontár 05 és 08 – Telepítés, helyreállítás és saját átvétel – 2026-12-02
 
 **Státusz: Fejlesztés alatt.** A `dev` a két futó JAR és a forráscommit azonosítását, a MySQL/Flyway-adatok helyi lekérdezését, az opcionális saját fiókos funkciópróbát és a 01D mentés elkülönített visszaállítási próbáját tartalmazza. [Dev-commit](https://github.com/borosdavid/borosCode/commit/5cb881f4ec6a1cebd214bea381a2b75772449115) · [Üzemeltetési leírás](https://github.com/borosdavid/borosCode/blob/5cb881f4ec6a1cebd214bea381a2b75772449115/docs/ubuntu-telepites-helyreallitas-05.md)
 
 **Ellenőrzés.** A 26 helyi Maven-teszt, az 5 új üzemeltetési próba és mind a 7 CI-feladat sikeres. A mesterséges 01D mentésből 15 másodperc alatt visszaállt az adatbázis és az alkalmazáson át ellenőrzött két JPEG. Egyeztek az SHA-256 lenyomatok. A korábbi Inventory JAR Flyway-módosítás nélkül futott a visszaállított sémán. [GitHub Actions](https://github.com/borosdavid/borosCode/actions/runs/46832219830)
 
-**Hátralévő.** Az otthoni Ubuntu futó verziójának és időzített mentésének ellenőrzése, a saját archívum DB- és fotó-visszaállítása, a tényleges korábbi JAR kompatibilitása és a Cloudflare-funkciópróba élő hozzáférést igényel. A korábbi nyitott eszközpróbák egy fiókkal, iPhone-on és asztali böngészőben folytatódnak a szerverfrissítések után. [08-as átvételi prompt](https://github.com/borosdavid/borosCode-knowledge/blob/main/projects/otthontar/prompts/08-SAJAT-ATVETEL-NYITOTT-TESZTEK.md)
+**Hátralévő.** Az otthoni Ubuntu futó verziójának és időzített mentésének ellenőrzése, a saját archívum DB- és fotó-visszaállítása, a tényleges korábbi JAR kompatibilitása és a Cloudflare-funkciópróba élő hozzáférést igényel. A korábbi nyitott eszközpróbák egy fiókkal, iPhone-on és asztali böngészőben folytatódnak a szerverfrissítések után. [08-as átvételi prompt](https://github.com/borosdavid/borosCode-knowledge/blob/main/projects/otthontar/prompts/OTH-TEST-17.md)
 
 ## Otthontár 06 – Eredeti tárgyfotók letöltése – 2026-12-01
 
@@ -28,15 +36,15 @@
 
 ## Otthontár 02 – Automatikus offline előnézetek a leltárban – 2026-12-01
 
-**Státusz: Fejlesztés alatt.** A módosított 02 megvalósítása elkészült a [`dev` ágon](https://github.com/borosdavid/borosCode/commit/e60f652a739cc29aea7eb8a213e7d4b22db10aa5). A telepített iPhone-os és androidos PWA a megszokott leltárban bármely működő internetkapcsolaton automatikusan tölti és tárolja a kis előnézeteket. Offline ugyanaz a lista, kereső, szűrők, adatlap és galéria használható. Az adatlap az eredeti fájlméretet offline is megmutatja, az eredeti kép online külön megnyitható vagy letölthető. A külön offline menü megszűnt. A 02-ben offline a leltár olvasható. [02-es prompt](https://github.com/borosdavid/borosCode-knowledge/blob/main/projects/otthontar/prompts/02-TELJES-OFFLINE-LELTAR-ELOZETEK.md)
+**Státusz: Fejlesztés alatt.** A módosított 02 megvalósítása elkészült a [`dev` ágon](https://github.com/borosdavid/borosCode/commit/e60f652a739cc29aea7eb8a213e7d4b22db10aa5). A telepített iPhone-os és androidos PWA a megszokott leltárban bármely működő internetkapcsolaton automatikusan tölti és tárolja a kis előnézeteket. Offline ugyanaz a lista, kereső, szűrők, adatlap és galéria használható. Az adatlap az eredeti fájlméretet offline is megmutatja, az eredeti kép online külön megnyitható vagy letölthető. A külön offline menü megszűnt. A 02-ben offline a leltár olvasható. [02-es prompt](https://github.com/borosdavid/borosCode-knowledge/blob/main/projects/otthontar/prompts/megvalositott/OTH-OFFLINE-11.md)
 
 **Automatikus ellenőrzés.** A helyi Maven-tesztek, valamint a GitHub Chromium- és Edge-próbája sikeres. A böngészőteszt az automatikus frissítést, a megszakítás utáni folytatást, a képek kezelését és az offline keresést 5000 tételig ellenőrizte. [GitHub Actions](https://github.com/borosdavid/borosCode/actions/runs/46615475111)
 
-**Kézi próba.** A telepített PWA kipróbálása valódi iPhone-on és Androidon a védett dev HTTPS-példányon nyitott. A 03 offline tárgy- és fotómentése, illetve a feltöltés előtti méretkijelzés és jóváhagyás a következő fázis. [Kézi próbamenet](https://github.com/borosdavid/borosCode/blob/e60f652a739cc29aea7eb8a213e7d4b22db10aa5/docs/offline-leltar-02.md) · [03-as prompt](https://github.com/borosdavid/borosCode-knowledge/blob/main/projects/otthontar/prompts/03-OFFLINE-MODOSITAS-KAMERA-SZINKRON.md)
+**Kézi próba.** A telepített PWA kipróbálása valódi iPhone-on és Androidon a védett dev HTTPS-példányon nyitott. A 03 offline tárgy- és fotómentése, illetve a feltöltés előtti méretkijelzés és jóváhagyás a következő fázis. [Kézi próbamenet](https://github.com/borosdavid/borosCode/blob/e60f652a739cc29aea7eb8a213e7d4b22db10aa5/docs/offline-leltar-02.md) · [03-as prompt](https://github.com/borosdavid/borosCode-knowledge/blob/main/projects/otthontar/prompts/megvalositott/OTH-OFFLINE-12.md)
 
 ## Otthontár 02 – Offline leltár és előnézetek – 2026-11-30
 
-**Státusz: Fejlesztés alatt.** A kód és az automatikus ellenőrzés kész a `dev` ágon. [Prompt](https://github.com/borosdavid/borosCode-knowledge/blob/main/projects/otthontar/prompts/02-TELJES-OFFLINE-LELTAR-ELOZETEK.md)
+**Státusz: Fejlesztés alatt.** A kód és az automatikus ellenőrzés kész a `dev` ágon. [Prompt](https://github.com/borosdavid/borosCode-knowledge/blob/main/projects/otthontar/prompts/megvalositott/OTH-OFFLINE-11.md)
 
 A [`dev` `720ee07`](https://github.com/borosdavid/borosCode/commit/720ee0797e5dbe81ece829b326c9ead90237e309) commitban az Otthontár a leltár összes adatát és minden kis fotóját letölti az eszközre. A V9 két táblában tárolja a változásnaplót és a leltárpozíciót. A változás és a napló együtt véglegesül, a megszakadt letöltés folytatható, a korábbi teljes másolat közben használható. Az eredeti képet az adott fotó megnyitása kéri le. A 02 hatóköre az offline leltár olvasása, a naptár saját offline használata külön döntés.
 
@@ -64,7 +72,7 @@ Az Otthontár, a website és az üzemeltetés kiinduló verziói és frissítés
 
 ## Otthontár MySQL-frissítés – 2026-11-30
 
-A cél a MySQL Community Server **26.10.0.1 Innovation**. A `dev` Compose jelenleg 9.7.4-et használ, a CI 8.4.8 és 9.7.4 alatt fut. A célverzió CI-kompatibilitási próbája a 05 és a 01H mellett előkészíthető. A 01H után az izolált migráció és a dev Compose-átállás következik a 01I sémájának véglegesítése előtt. Az élő Ubuntu verziója és a migráció útvonala előzetes ellenőrzést igényel. A fejlesztési és üzemeltetési végrehajtás státusza tervezett. [Feladat és ütemezés](https://github.com/borosdavid/borosCode-knowledge/blob/main/projects/otthontar/prompts/05A-MYSQL-FRISSITES-26-10.md)
+A cél a MySQL Community Server **26.10.0.1 Innovation**. A `dev` Compose jelenleg 9.7.4-et használ, a CI 8.4.8 és 9.7.4 alatt fut. A célverzió CI-kompatibilitási próbája a 05 és a 01H mellett előkészíthető. A 01H után az izolált migráció és a dev Compose-átállás következik a 01I sémájának véglegesítése előtt. Az élő Ubuntu verziója és a migráció útvonala előzetes ellenőrzést igényel. A fejlesztési és üzemeltetési végrehajtás státusza tervezett. [Feladat és ütemezés](https://github.com/borosdavid/borosCode-knowledge/blob/main/projects/otthontar/prompts/megvalositott/OTH-DB-15.md)
 
 ## Otthontár architektúrafeladatok és promptok – 2026-11-30
 
@@ -76,7 +84,7 @@ Elkészült az Otthontár teljes technológiai és architektúrafelmérése, a n
 
 ## Otthontár többtárgyas költözéstervezés – 2026-11-30
 
-Dávid megerősítette a többtárgyas leltári költözés szabályait. A külön kiindulási címek külön költözések, a dátum nélküli piszkozat a két nézetből érhető el, a végrehajtás külön indul, a hátralévő tárgyak a terven belül ütemezhetők át, és lezárt tervhez is hozzáadható tétel. Az eladási terv tárgyankénti figyelmeztetés, azonos költöztetési folyamattal. Elkészült a feladatprompt, a megvalósítás tervezett. [Feladatprompt](https://github.com/borosdavid/borosCode-knowledge/blob/main/projects/otthontar/prompts/01I-LELTAR-TOMEGES-KOLTOZESTERVEZES.md)
+Dávid megerősítette a többtárgyas leltári költözés szabályait. A külön kiindulási címek külön költözések, a dátum nélküli piszkozat a két nézetből érhető el, a végrehajtás külön indul, a hátralévő tárgyak a terven belül ütemezhetők át, és lezárt tervhez is hozzáadható tétel. Az eladási terv tárgyankénti figyelmeztetés, azonos költöztetési folyamattal. Elkészült a feladatprompt, a megvalósítás tervezett. [Feladatprompt](https://github.com/borosdavid/borosCode-knowledge/blob/main/projects/otthontar/prompts/megvalositott/OTH-CAL-10.md)
 
 ## Otthontár naptár 500-as hiba – 2026-11-30
 
@@ -84,7 +92,7 @@ Dávid 500-as hibát jelzett a naptárban. A korábbi lekérdezés hibáját izo
 
 ## Otthontár tárgyfotók letöltése – 2026-11-30
 
-A felhasználó kérésére elkészült a külön feladatprompt egy tárgy összes mentett eredeti képének letöltésére. A felhasználó pontosítása szerint a képek külön, változatlan eredeti fájlokként tölthetők le. A gomb ahol lehet, egy művelettel indítja az összes letöltést. Böngészőkorlát esetén képenkénti letöltés érhető el. A kiinduló egyedi képletöltést a [`dev` ágon](https://github.com/borosdavid/borosCode/commit/17099c03fdccc844f4f721bb61163f711fabfc6b) ellenőriztük. A funkció státusza Tervezett. A kódmódosítás és a mobilos eszközpróba a prompt végrehajtásakor következik. [Feladatprompt](https://github.com/borosdavid/borosCode-knowledge/blob/main/projects/otthontar/prompts/06-TARGY-FOTOK-LETOLTESE.md)
+A felhasználó kérésére elkészült a külön feladatprompt egy tárgy összes mentett eredeti képének letöltésére. A felhasználó pontosítása szerint a képek külön, változatlan eredeti fájlokként tölthetők le. A gomb ahol lehet, egy művelettel indítja az összes letöltést. Böngészőkorlát esetén képenkénti letöltés érhető el. A kiinduló egyedi képletöltést a [`dev` ágon](https://github.com/borosdavid/borosCode/commit/17099c03fdccc844f4f721bb61163f711fabfc6b) ellenőriztük. A funkció státusza Tervezett. A kódmódosítás és a mobilos eszközpróba a prompt végrehajtásakor következik. [Feladatprompt](https://github.com/borosdavid/borosCode-knowledge/blob/main/projects/otthontar/prompts/megvalositott/OTH-IMAGE-13.md)
 
 ## Otthontár saját dev-próba és Android PWA – 2026-11-30
 
@@ -136,43 +144,11 @@ A napi mentés egy archívumfájlt készít futásonként, a fotók és DB konzi
 
 ## Most hol tartunk?
 
-- A felhasználó 2026-11-24-i visszajelzése szerint az Otthontár weboldala megfelelően működik. A kanonikus cím `https://boroscode.com/otthontar/`, az Ubuntu-példány Cloudflare Tunnelen át érhető el. A mobilos szerveradminisztráció útvonala iSH és SSH a Tailscale hálózatán. A Cloudflare-en végzett saját fiókos belépés, fotófeltöltés és iPhone PWA-átvétel dokumentált próbája még hátravan. [Hozzáférés](SZERVER-TAVOLI-HOZZAFERES.md) · [Cloudflare-terv](https://github.com/borosdavid/borosCode-knowledge/blob/main/projects/otthontar/roadmap/CLOUDFLARE-BOROSCODE-DOMAIN.md)
-- Elfogadott alkalmazáskövetelmény (D-008): felhasználónév/jelszó, azonos teljes alkalmazás-hozzáférés minden aktív fióknak. A belépés a dev ágon elkészült: [`815dcb2`](https://github.com/borosdavid/borosCode/commit/815dcb2cacd55b5477ae8066fa1c7d48c4b6a83c); a valódi MySQL-integráció sikeres. A Cloudflare-es iPhone-átadás és a külön Windows-környezeti próba hátravan.
-- D-011: a Windows fejlesztőgéphez elkülönített tesztszerver készült. A 01B Windows-segédprogramok és privát GitHub-ügynök a dev ágon elkészültek ([cf19142](https://github.com/borosdavid/borosCode/commit/cf191426810ded4ef4b362d56c35735165321cb4)). A javított dev-verzió [`f3c2f74`](https://github.com/borosdavid/borosCode/commit/f3c2f742fd57b4633a226f880d74685984549d1c) 77 PowerShell-ellenőrzésen ment át. Élő Windows/Tailscale/vezérlési kapcsolat még nincs igazolva.
-
-- A PWA-alap a `dev` ágon van. A november 24-i [CI-futás](https://github.com/borosdavid/borosCode/actions/runs/45331467488) Java/MySQL és PowerShell feladata sikeres volt. Az Edge és a Chromium böngészőteszt a tárgylista betöltésénél leállt.
-- A teljes offline leltár, a tartós offline szerkesztés és a kétirányú szinkron még további fejlesztés.
-- A JPA-átállás a `dev` ágon igazolt és feltöltött: [`dae1224627a983217296ffe2dd47a339caacdb59`](https://github.com/borosdavid/borosCode/commit/dae1224627a983217296ffe2dd47a339caacdb59). Az újrafuttatott Maven/24 Java-teszt és a 7 Windowsos acceptance csoport sikeres; a külön PWA offline deep-link próba Edge alatt sikertelen, kivizsgálása nyitott.
-- A `teszt` ágra emelt alkalmazáskód a 01D-ig ellenőrzött GitHub-commitban érhető el ([`051fc7f`](https://github.com/borosdavid/borosCode/commit/051fc7fd1146e6cbddc5a6fe5bb257ee8301b9e5)). A címkézett átadás és az eszközös próbák még nyitottak.
-- A JPA-megvalósítás és az újrafuttatott alkalmazástesztek a dev-hez tartoznak. A main ezen frissítése csak dokumentáció és státusz; nem emeli át az alkalmazáskódot vagy a dev-et a teszt ágra.
+A leltár, a naptár, a többtárgyas költözés, az offline leltár és szinkron, az eredetik letöltése és a mentés-helyreállítás eszközei a kiadási forrás részei. A pontos kódbizonyíték és az egyes területek státusza a [promptindexben](https://github.com/borosdavid/borosCode-knowledge/blob/main/projects/otthontar/prompts/README.md) található. A fenti dátumozott szakaszok korábbi állapotfelvételeket őriznek.
 
 ## Következő teendő és akadályok
 
-Az aktuális Otthontár-promptazonosítók a tudástárban találhatók. [Korábbi és aktuális jelölések](https://github.com/borosdavid/borosCode-knowledge/blob/main/projects/otthontar/prompts/README.md#korábbi-jelölések)
-
-1. A 01I felület kézi kipróbálása a védett dev-példányon, külön adatokkal, valódi iPhone-ról és Androidról. [Próbamenet](https://github.com/borosdavid/borosCode/blob/587de35c6e0fa55787e42a57a0ccb391e4392e88/docs/koltozesi-tervek-c.md)
-2. A [telepítés és visszaállítás ellenőrzése](https://github.com/borosdavid/borosCode-knowledge/blob/main/projects/otthontar/prompts/05-TELEPITES-HELYREALLITAS.md). A 01D időzített futása, az éles fotó-visszaállítás, a tényleges Ubuntu-build és a hitelesített Cloudflare-es próba hátravan.
-3. A [02 – Offline leltár és előnézetek](https://github.com/borosdavid/borosCode-knowledge/blob/main/projects/otthontar/prompts/02-TELJES-OFFLINE-LELTAR-ELOZETEK.md) beépítése a közös leltárfelületbe, majd iPhone-os és androidos dev-próba. A 03 offline írása és szinkronja erre épül. A [MySQL éles átállása](https://github.com/borosdavid/borosCode-knowledge/blob/main/projects/otthontar/prompts/05A-MYSQL-FRISSITES-26-10.md) külön karbantartási lépés.
-
-A 00A Docker-próbája és a 01B Windows/privát GitHub-vezérlés élő átvétele külön nyitott ellenőrzés.
-
-**Hosszú távú gépszerepek (D-007; D-011 szerint későbbre halasztva):** a Debian 13/Xfce laptop kizárólag szerver; tervezett alapja Docker Engine/Compose, Tailscale/SSH és privát HTTPS. A fejlesztés Windowsról és iPhone-ról történik. A Windows helyi fejlesztést/buildet/tesztet szolgál; az iPhone fejlesztések kezdeményezését és követését, valamint PWA-próbákat. Az iPhone-ról indított munka tényleges végrehajtási helyét és a telepítési csatornát még igazolni kell.
-
-## Végrehajtási feladatok
-
-| Feladat | Státusz | Igazolt eredmény / következő feltétel |
-|---|---|---|
-| [00A – JPA](https://github.com/borosdavid/borosCode-knowledge/blob/main/projects/otthontar/prompts/00A-HIBERNATE-JPA-ATALLAS.md) | Fejlesztés alatt | Kód elkészült és dev-be feltöltve; 24 Java-teszt és 7 Windowsos csoport sikeres; külön tesztátadás/elfogadás még nincs |
-| [01 – PWA és HTTPS](https://github.com/borosdavid/borosCode-knowledge/blob/main/projects/otthontar/prompts/01-PWA-HTTPS-MOBIL-ALAP.md) | Fejlesztés alatt | Cloudflare-en elérhető a belépőoldal. A böngészős regresszió ellenőrzése és a valódi iPhone-átadás hátravan |
-| [01A – alkalmazásfiókok](https://github.com/borosdavid/borosCode-knowledge/blob/main/projects/otthontar/prompts/01A-FELHASZNALOI-FIOKOK.md) | Fejlesztés alatt | Fiókok/session, CSRF és fiókváltási védelem dev-be feltöltve; 18 egységteszt, 16 valódi MySQL-integrációs teszt és 4 böngészős csoport sikeres; a Cloudflare-es iPhone-átvétel és a külön Windows/Docker próba hátravan |
-| [01B – Windows-tesztszerver és vezérlés](https://github.com/borosdavid/borosCode-knowledge/blob/main/projects/otthontar/prompts/01B-WINDOWS-TAVOLI-ELERES-VEZERLES.md) | Fejlesztés alatt | Kód dev f3c2f74; 77 PowerShell-ellenőrzés sikeres; valós Windows/HTTPS/privát repo és innen működő vezérlés még hiányzik |
-| [01C – letisztult webes felület](https://github.com/borosdavid/borosCode-knowledge/blob/main/projects/otthontar/prompts/01C-WEB-FELULET.md) | Fejlesztés alatt | Új belépő, leltár-összesítő és váltható nézetek a [`dev` ágon](https://github.com/borosdavid/borosCode/commit/a2982a4e90baea4194db17bd8eb0c88fb8613f7d). Helyi Chromium-próba és [CI](https://github.com/borosdavid/borosCode/actions/runs/45352285164). A futó Ubuntu build teljes azonosítása, a verziózott CSS/JS hibák javítása és az eszközös átvétel hátravan |
-| [01E–01G – költözési és eladási naptár](https://github.com/borosdavid/borosCode-knowledge/blob/main/projects/otthontar/roadmap/KOLTOZESI-NAPTAR.md#ütemezés) | Fejlesztés alatt | Nap pontosságú események, eseményfelvitel tárgyadatlapról és kézi lezárás megerősítve. Többnapos események, az egyértelmű eladás automatikus párosítása és a lejárt terv nyitva tartása megerősítve. A tényleges kezdő- és végdátum, az átfedési figyelmeztetés, az egy nyitott eladási terv és a jóváhagyott helyfrissítés megerősítve. A 01E API és a V5 migráció elkészült a dev ágon ([`5a03348`](https://github.com/borosdavid/borosCode/commit/5a0334872ebad9b36a4e2bf3c3c48efdab1c1ab6)). [API-szerződés](https://github.com/borosdavid/borosCode/blob/5a0334872ebad9b36a4e2bf3c3c48efdab1c1ab6/docs/naptar-api-01e.md) A 01F felület elkészült ([`a6de08e`](https://github.com/borosdavid/borosCode/commit/a6de08e97ca75c13880deb5aee081404021b44a0)), a 01G leltárintegráció következik. A naptári Eladva műveletről az első próba után születik döntés. Megvalósítás és átadás hátravan. [Naptárterv](https://github.com/borosdavid/borosCode-knowledge/blob/main/projects/otthontar/roadmap/KOLTOZESI-NAPTAR.md#megerősített-működés) |
-| [02 – offline leltár](https://github.com/borosdavid/borosCode-knowledge/blob/main/projects/otthontar/prompts/02-TELJES-OFFLINE-LELTAR-ELOZETEK.md) | Fejlesztés alatt | Az adatalap kész a `dev` ágon. Az automatikus felületi integráció és a mobilpróba hátravan. |
-| [03 – offline szerkesztés/szinkron](https://github.com/borosdavid/borosCode-knowledge/blob/main/projects/otthontar/prompts/03-OFFLINE-MODOSITAS-KAMERA-SZINKRON.md) | Tervezett | A 02-es konzisztens olvasási/változásnapló-alapjára épül |
-| [04 – iPhone és átadás](https://github.com/borosdavid/borosCode-knowledge/blob/main/projects/otthontar/prompts/04-IPHONE-TESZT-ADATVEDELEM-ATADAS.md) | Tervezett | Előző fázisok és elérhető eszközös tesztkörnyezet szükséges |
-
-A tágabb tervek állapotát a [roadmap](https://github.com/borosdavid/borosCode-knowledge/blob/main/projects/otthontar/roadmap/README.md) kapcsolt adatlapjai rögzítik. A részletes cél, az ötlet/vizsgálati pontosítás és az előfeltételek a saját adatlapjukban vannak.
+Az [OTH-TEST-17](https://github.com/borosdavid/borosCode-knowledge/blob/main/projects/otthontar/prompts/OTH-TEST-17.md) vezeti a saját fiókos átvételt a szerverfrissítések után. Ebbe tartozik az élő Ubuntu és a saját mentés helyreállítása, a Cloudflare útvonal, a valós iPhone, a dokumentáció és a feltárt használhatósági hibák. Az élő MySQL-váltás külön üzemeltetési lépés. Az Android- és Windows-átvétel az adott eszköz használatához igazodik.
 
 ## Ellenőrzött források és korlátok
 

@@ -2,7 +2,7 @@
 
 **Ez csak átirányító, nem végrehajtható prompt és nem hiteles roadmap.**
 
-A legfrissebb tartalom: [prompts/01C-WEB-FELULET.md](https://github.com/borosdavid/borosCode-knowledge/blob/main/projects/otthontar/prompts/01C-WEB-FELULET.md)
+A legfrissebb tartalom: [megvalositott/OTH-UI-04.md](https://github.com/borosdavid/borosCode-knowledge/blob/main/projects/otthontar/prompts/megvalositott/OTH-UI-04.md)
 
 Az érvényes változat a **privát** `borosdavid/borosCode-knowledge` repository `main` ágán van. A Codexnek a valódi privát fájlt és annak `AGENTS.md` munkarendjét kell beolvasnia. Ha nincs hozzáférés, kérj jogosultságot; ne a régi commitot vagy ezt a hivatkozót hajtsd végre.
 
