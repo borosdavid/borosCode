@@ -131,7 +131,12 @@ def isolated_mysql(version, schema, dump):
             raise CheckError("Az elkülönített MySQL nem a loopback címen figyel.")
         with dump.open("rb") as sql:
             command(mysql + [schema], env=env, stdin=sql, timeout=1800)
-        yield int(match[1]), password
+        version = command(mysql + ["--skip-column-names", "-e", "SELECT VERSION()"],
+                          env=env, timeout=10).stdout.decode().strip()
+        reported_version = re.match(r"[0-9]+(?:\.[0-9]+){1,4}", version)
+        if not reported_version:
+            raise CheckError("Az elkülönített MySQL verziója nem olvasható.")
+        yield int(match[1]), password, reported_version[0]
     finally:
         command(DOCKER + ["rm", "--force", "--volumes", name], check=False, timeout=20)
 
@@ -197,15 +202,16 @@ def main():
                       for size, suffix in (("original", ".jpg"), ("small", ".small.jpg"))}
             if not all(hashes.values()):
                 raise CheckError("A próbakép eredetije vagy előnézete hiányzik a mentésből.")
-            with isolated_mysql(args.mysql_version, schema, directory / "database.sql") as (port, password):
+            with isolated_mysql(args.mysql_version, schema, directory / "database.sql") as (port, password, version):
                 live = check_restored_jar(args.jar.resolve(), java, directory, schema, port, password, config, hashes)
-                if (live["databaseVersion"] != args.mysql_version or live["pendingMigrations"]
-                        or live["migrationFailed"]):
+                if (live["databaseVersion"] != version or live["pendingMigrations"]
+                        or live["migrationFailed"] or live["flywayVersion"] in ("disabled", "empty")):
                     raise CheckError("Az alkalmazás adatbázis-verziója vagy migrációs állapota eltér a célállapottól.")
                 duration = round(time.monotonic() - start, 1)
                 result = {"restore": "verified", "restoreSeconds": duration, "backupUtc": stamp.isoformat(),
                           "backupAgeSeconds": int((datetime.now(timezone.utc) - stamp).total_seconds()),
-                          "mysqlVersion": live["databaseVersion"], "flywayVersion": live["flywayVersion"],
+                          "mysqlVersion": version, "mysqlImageTag": args.mysql_version,
+                          "flywayVersion": live["flywayVersion"],
                           "jarSha256": digest(args.jar), "previousOnNewSchema": "not-checked"}
                 if args.previous_jar:
                     result["previousJarSha256"] = digest(args.previous_jar)

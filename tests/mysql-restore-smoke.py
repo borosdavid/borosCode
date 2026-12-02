@@ -73,8 +73,10 @@ def verify_encrypted_restore(source, photos, directory, config):
     report = json.loads(subprocess.check_output([sys.executable, str(script), str(archive), str(identity),
         str(config_path), str(helpers["INVENTORY"]), "--previous-jar", prior]))
     assert report["restore"] == "verified" and report["previousOnNewSchema"] == "passed"
-    assert report["mysqlVersion"] == "26.10.0.1" and report["flywayVersion"]
+    assert report["mysqlImageTag"] == "26.10.0.1" and report["mysqlVersion"] == "26.10.0"
+    assert report["flywayVersion"]
     print("OK: 01D age archive, isolated restore, application JPEG hashes and previous binary against the restored schema")
+    print("Restore proof:", json.dumps(report))
 
 
 def main():
