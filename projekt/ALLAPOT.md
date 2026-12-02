@@ -1,6 +1,14 @@
 # Projektállapot – Otthontár
 
-**Frissítve:** 2026-12-01. Ez a `main` ágon karbantartott állapotfelvétel, nem élő szervermonitor és nem a `main` kódjának funkciólistája.
+**Frissítve:** 2026-12-02. Ez a `main` ágon karbantartott állapotfelvétel, nem élő szervermonitor és nem a `main` kódjának funkciólistája.
+
+## Otthontár 05 és 08 – Telepítés, helyreállítás és saját átvétel – 2026-12-02
+
+**Státusz: Fejlesztés alatt.** A `dev` a két futó JAR és a forráscommit azonosítását, a MySQL/Flyway-adatok helyi lekérdezését, az opcionális saját fiókos funkciópróbát és a 01D mentés elkülönített visszaállítási próbáját tartalmazza. [Dev-commit](https://github.com/borosdavid/borosCode/commit/5cb881f4ec6a1cebd214bea381a2b75772449115) · [Üzemeltetési leírás](https://github.com/borosdavid/borosCode/blob/5cb881f4ec6a1cebd214bea381a2b75772449115/docs/ubuntu-telepites-helyreallitas-05.md)
+
+**Ellenőrzés.** A 26 helyi Maven-teszt, az 5 új üzemeltetési próba és mind a 7 CI-feladat sikeres. A mesterséges 01D mentésből 15 másodperc alatt visszaállt az adatbázis és az alkalmazáson át ellenőrzött két JPEG. Egyeztek az SHA-256 lenyomatok. A korábbi Inventory JAR Flyway-módosítás nélkül futott a visszaállított sémán. [GitHub Actions](https://github.com/borosdavid/borosCode/actions/runs/46832219830)
+
+**Hátralévő.** Az otthoni Ubuntu futó verziójának és időzített mentésének ellenőrzése, a saját archívum DB- és fotó-visszaállítása, a tényleges korábbi JAR kompatibilitása és a Cloudflare-funkciópróba élő hozzáférést igényel. A korábbi nyitott eszközpróbák egy fiókkal, iPhone-on és asztali böngészőben folytatódnak a szerverfrissítések után. [08-as átvételi prompt](https://github.com/borosdavid/borosCode-knowledge/blob/main/projects/otthontar/prompts/08-SAJAT-ATVETEL-NYITOTT-TESZTEK.md)
 
 ## Otthontár 06 – Eredeti tárgyfotók letöltése – 2026-12-01
 

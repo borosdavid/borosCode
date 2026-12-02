@@ -32,6 +32,7 @@ Hiteles forrás: a `main` ág. A napló az elfogadott irányokat és a még eld�
 | D-024 | Offline leltár a közös leltárnézetben | A felületi és mobilos hatókör elfogadva, a hálózati kapcsolót és a felküldést D-025 pontosítja | 2026-12-01 |
 | D-025 | Automatikus fotóelőnézet és jóváhagyott offline feltöltés | Elfogadott fejlesztési követelmény | 2026-12-01 |
 | D-026 | A 06-os fotóletöltés előrevétele és a 04-es ellenőrzések időzítése | Felhasználói döntés | 2026-12-01 |
+| D-027 | Egyszemélyes Otthontár-átvétel a szerverfrissítések után | Felhasználói döntés | 2026-12-02 |
 
 ## D-001 – Fejlesztési és tesztágak
 
@@ -304,3 +305,13 @@ A 03 fiókonkénti helyi műveleti sort és tartós szerveroldali nyugtát haszn
 ## D-026 – A 06-os fotóletöltés előrevétele
 
 Dávid kérésére az önálló 06-os fotóletöltési fejlesztés előbbre kerül. A 04-es átvételi ellenőrzéseket a tervezett szerverfrissítések után folytatjuk. A készülékpróbák elfogadási feltételei továbbra is szerepelnek a promptban. [Fotóletöltés megvalósítása](https://github.com/borosdavid/borosCode/commit/4ea5edc3c6b7dc09cac32b7683839c3b2ff47cec)
+
+## D-027 – Egyszemélyes Otthontár-átvétel a szerverfrissítések után
+
+**Döntés:** az 05-ös üzemeltetési eszközök a meglévő Ubuntu-frissítőre és 01D mentésre épülnek. A korábbi nyitott próbák rövid, saját fiókos menetet kapnak az iPhone és az asztali böngésző használatával a szerverfrissítések után.
+
+**Indok:** a jelenlegi átvétel egyetlen felhasználó napi működését igazolja. A több eszköz közti szinkron ugyanazon fiókkal ellenőrizhető. Megismételhető automatizált próbák igazolják a nagyobb adatmennyiséget és a visszaállítási eljárást.
+
+**Megfontolt alternatíva:** az egyes fázisok összes kézi próbájának külön, teljes körű futtatása minden eszközön. A 08 az eszköz használatához és a megváltozott funkcióhoz igazítja az ismétlést. A még el nem végzett élő próbák megőrzik a nyitott státuszukat.
+
+**Forrás:** a felhasználó 2026-12-02-i kérése. [Összevont 08-as próba](https://github.com/borosdavid/borosCode-knowledge/blob/main/projects/otthontar/prompts/08-SAJAT-ATVETEL-NYITOTT-TESZTEK.md) · [05-ös üzemeltetési leírás](https://github.com/borosdavid/borosCode/blob/5cb881f4ec6a1cebd214bea381a2b75772449115/docs/ubuntu-telepites-helyreallitas-05.md).
