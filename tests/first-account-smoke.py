@@ -216,7 +216,7 @@ def main():
             with service(INVENTORY, port, directory, web_env) as origin:
                 client = build_opener(ProxyHandler({}), HTTPCookieProcessor(CookieJar()))
                 sys.path.insert(0, str(ROOT / "scripts"))
-                from otthontar_ops import digest, running_jar
+                from otthontar_ops import Probe, digest, probe_application, running_jar
 
                 status = json.loads(request(client, origin, "/actuator/otthontar-status"))
                 check(set(status) == {"pid", "profiles", "databaseVersion", "flywayVersion",
@@ -282,8 +282,11 @@ def main():
                       "Both views should show the byte size of the original file.")
                 check(request(client, origin, f"/api/photos/{photo_id}/small").startswith(b"\xff\xd8"),
                       "Imaging did not produce a JPEG preview.")
-            with service(INVENTORY, port, directory, web_env) as origin:
+            with service(INVENTORY, port, directory, dict(web_env, SESSION_COOKIE_SECURE="true")) as origin:
                 request(client, origin, "/api/items", expected=401)
+                probe_application({"origin": origin, "username": username, "password": password,
+                                   "item": item_id, "photo": photo_id})
+                client = Probe(origin).client
                 login(client, origin, username, password)
                 saved = json.loads(request(client, origin, f"/api/items/{item_id}"))
                 check(saved["cover"] == photo_id, "The cover did not persist across the restart.")

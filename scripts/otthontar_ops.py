@@ -4,7 +4,7 @@ import argparse
 from datetime import date, timedelta
 from hashlib import file_digest, sha256
 from http.client import HTTPException
-from http.cookiejar import CookieJar
+from http.cookiejar import CookieJar, DefaultCookiePolicy
 import json
 import os
 from pathlib import Path
@@ -63,7 +63,10 @@ def read_probe_config(path):
 class Probe:
     def __init__(self, origin):
         self.origin = checked_origin(origin)
-        self.client = build_opener(ProxyHandler({}), NoRedirect(), HTTPCookieProcessor(CookieJar()))
+        # HTTP is accepted only for loopback. Keep the server's Secure cookie setting
+        # and carry its session inside this origin-bound, redirect-free probe.
+        policy = DefaultCookiePolicy(secure_protocols=("https", "http"))
+        self.client = build_opener(ProxyHandler({}), NoRedirect(), HTTPCookieProcessor(CookieJar(policy)))
 
     def request(self, path, *, status=200, data=None, headers=None, image=False):
         req = Request(self.origin + path, data=data, headers=headers or {})

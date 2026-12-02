@@ -29,7 +29,7 @@ python3 scripts/otthontar_ops.py smoke "$HOME/.config/otthontar/smoke.json"
 OTTHONTAR_SMOKE_CONFIG="$HOME/.config/otthontar/smoke.json" scripts/Update-Ubuntu.sh dev
 ```
 
-Az önálló próba hitelesítés nélküli hozzáférést, sikertelen belépést, a saját fiók sikeres belépését, a tárgy és kép összerendelését, a naptárválaszt és mindkét JPEG-et ellenőrzi. A frissítő opcionálisan ugyanazt futtatja a két helyi health ellenőrzés után. A nyilvános Cloudflare útvonalhoz külön próba-konfigurációban állítsd a címet `https://boroscode.com/otthontar/` értékre, és futtasd az önálló `smoke` parancsot. A próba az eredményt jelzi. A hitelesítő adat és a válasz törzse a kliensben marad.
+Az önálló próba hitelesítés nélküli hozzáférést, sikertelen belépést, a saját fiók sikeres belépését, a tárgy és kép összerendelését, a naptárválaszt és mindkét JPEG-et ellenőrzi. A frissítő opcionálisan ugyanazt futtatja a két helyi health ellenőrzés után. A próbakliens a helyi loopback-kapcsolaton is megtartja a munkamenetet a szerver Secure cookie-beállításának módosítása nélkül. A nyilvános Cloudflare útvonalhoz külön próba-konfigurációban állítsd a címet `https://boroscode.com/otthontar/` értékre, és futtasd az önálló `smoke` parancsot. A próba az eredményt jelzi. A hitelesítő adat és a válasz törzse a kliensben marad.
 
 ## Mentés és visszalépés
 
