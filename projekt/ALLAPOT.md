@@ -148,7 +148,7 @@ A leltár, a naptár, a többtárgyas költözés, az offline leltár és szinkr
 
 ## Következő teendő és akadályok
 
-Az [OTH-TEST-17](https://github.com/borosdavid/borosCode-knowledge/blob/main/projects/otthontar/prompts/OTH-TEST-17.md) vezeti a saját fiókos átvételt a szerverfrissítések után. Ebbe tartozik az élő Ubuntu és a saját mentés helyreállítása, a Cloudflare útvonal, a valós iPhone, a dokumentáció és a feltárt használhatósági hibák. Az élő MySQL-váltás külön üzemeltetési lépés. Az Android- és Windows-átvétel az adott eszköz használatához igazodik.
+A [közös verziófrissítési prompt](https://github.com/borosdavid/borosCode-knowledge/blob/main/projects/VERZIOFRISSITES.md#menetrend) szerint először a futó verzió és a belépő JavaScript-hivatkozásának 404-es hibája ellenőrizendő. Ezután a build, a backend és a portál frissítése elkülönített környezetben próbálható. Az [OTH-TEST-17](https://github.com/borosdavid/borosCode-knowledge/blob/main/projects/otthontar/prompts/OTH-TEST-17.md) szerveres előellenőrzése és visszaállítási próbája megelőzi az élő váltásokat. Az iPhone-os és asztali saját fiókos átvétel a kijelölt, ellenőrzött kiadáson következik. Az Android- és Windows-átvétel az adott eszköz használatához igazodik.
 
 ## Ellenőrzött források és korlátok
 

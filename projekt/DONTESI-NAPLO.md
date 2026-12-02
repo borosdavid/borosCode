@@ -34,6 +34,7 @@ Hiteles forrás: a `main` ág. A napló az elfogadott irányokat és a még eld�
 | D-026 | A 06-os fotóletöltés előrevétele és a 04-es ellenőrzések időzítése | Felhasználói döntés | 2026-12-01 |
 | D-027 | Egyszemélyes Otthontár-átvétel a szerverfrissítések után | Felhasználói döntés | 2026-12-02 |
 | D-028 | Otthontár funkció- és sorrendazonosítók, összevont átvétel | Felhasználói döntés | 2026-12-02 |
+| D-029 | Közös verziófrissítés ütemezése az eszközátvétel előtt | Felhasználói kérés | 2026-12-02 |
 
 ## D-001 – Fejlesztési és tesztágak
 
@@ -326,3 +327,11 @@ Dávid kérésére az önálló 06-os fotóletöltési fejlesztés előbbre ker�
 **Korábbi megoldás.** A D-023 szerinti szám- és betűs fázisok a régi keresések és hivatkozások értelmezéséhez maradnak.
 
 **Forrás.** Dávid 2026-12-02-i kérése. [Promptindex](https://github.com/borosdavid/borosCode-knowledge/blob/main/projects/otthontar/prompts/README.md).
+
+## D-029 – Közös verziófrissítés az eszközátvétel előtt
+
+**Döntés.** A 2026-12-02-i audit verziófrissítései a közös karbantartási prompt szerint következnek. A hivatkozott belépő-erőforrás 404-es hibája külön ellenőrzési tétel. Az OTH-TEST-17 szerveres előellenőrzése a szükséges éles változtatások előtt, a saját fiókos átvétel a kijelölt tesztelt verzión utánuk esedékes.
+
+**Indok.** A változtatások külön ellenőrizhetők, és az átvétel azon a builden történik, amelyet ténylegesen használni fog a felhasználó.
+
+**Forrás.** Dávid 2026-12-02-i kérése és a verzióaudit. [Ütemezett prompt](https://github.com/borosdavid/borosCode-knowledge/blob/main/projects/VERZIOFRISSITES.md#menetrend)
