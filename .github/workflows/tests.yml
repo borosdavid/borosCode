@@ -107,6 +107,13 @@ jobs:
             -e 'CREATE DATABASE inventory_jpa_test_restore CHARACTER SET utf8mb4'
           export SOURCE_MYSQL="$source"
           export SOURCE_PORT="$(docker port "$source" 3306/tcp | cut -d: -f2)"
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq age
+          baseline=4ea5edc3c6b7dc09cac32b7683839c3b2ff47cec
+          git fetch --no-tags --depth=1 origin "$baseline"
+          git worktree add --detach "$RUNNER_TEMP/otthontar-before-05" "$baseline"
+          mvn -B -ntp -f "$RUNNER_TEMP/otthontar-before-05/pom.xml" -pl inventory -am -DskipTests package
+          export OTTHONTAR_PREVIOUS_INVENTORY_JAR="$RUNNER_TEMP/otthontar-before-05/inventory/target/inventory-1.0.0.jar"
           python3 tests/mysql-restore-smoke.py
 
   browser:
@@ -148,6 +155,7 @@ jobs:
         run: |
           bash -n scripts/Backup-Ubuntu.sh scripts/Verify-Backup-Ubuntu.sh scripts/tests/Backup-Ubuntu.Tests.sh
           bash scripts/tests/Backup-Ubuntu.Tests.sh
+          python3 tests/ubuntu-ops.py
 
   powershell:
     name: Windows PowerShell tests

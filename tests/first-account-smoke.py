@@ -11,6 +11,7 @@ import re
 import select
 import socket
 import subprocess
+import sys
 import tempfile
 import time
 from urllib.error import HTTPError, URLError
@@ -214,6 +215,17 @@ def main():
             web_env.update(APP_CONTEXT_PATH=context_path, APP_UPLOAD_MAX_REQUEST_SIZE="90MB")
             with service(INVENTORY, port, directory, web_env) as origin:
                 client = build_opener(ProxyHandler({}), HTTPCookieProcessor(CookieJar()))
+                sys.path.insert(0, str(ROOT / "scripts"))
+                from otthontar_ops import digest, running_jar
+
+                status = json.loads(request(client, origin, "/actuator/otthontar-status"))
+                check(set(status) == {"pid", "profiles", "databaseVersion", "flywayVersion",
+                                      "pendingMigrations", "migrationFailed"}, "Unexpected operator status fields.")
+                check(status["profiles"] == ["default"] and status["databaseVersion"]
+                      and status["flywayVersion"] and status["pendingMigrations"] == 0
+                      and not status["migrationFailed"], "Unexpected DB, profile or schema state.")
+                check(running_jar(status["pid"], INVENTORY) == digest(INVENTORY),
+                      "The observed JAR differs from the packaged Inventory JAR.")
                 request(client, origin, "/api/items", expected=401)
                 request(client, origin, "/api/offline/v1/snapshot", expected=401)
                 login_page = request(client, origin, "/leltar").decode()

@@ -79,6 +79,23 @@ class LocalAccessFilterTest {
   }
 
   @Test
+  void operatorStatusNeedsAnUnforwardedLoopbackRequest() throws Exception {
+    assertTrue(request("GET", OperatorStatus.PATH, Map.of()).allowed());
+    assertEquals(403, request("GET", OperatorStatus.PATH, Map.of("Peer", "198.51.100.2")).status());
+    assertEquals(
+        403, request("GET", OperatorStatus.PATH, Map.of("X-Forwarded-Host", "localhost")).status());
+    var publicFilter = new LocalAccessFilter("https://boroscode.com", true, "127.0.0.1");
+    assertEquals(
+        403,
+        request(
+                publicFilter,
+                "GET",
+                "/otthontar" + OperatorStatus.PATH,
+                Map.of("Host", "boroscode.com"))
+            .status());
+  }
+
+  @Test
   void deniesRemoteHostsAndForwardedRequests() throws Exception {
     for (var headers :
         List.of(

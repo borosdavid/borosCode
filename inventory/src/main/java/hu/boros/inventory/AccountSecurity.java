@@ -80,7 +80,8 @@ public class AccountSecurity {
                         "/sw.js",
                         "/manifest.webmanifest",
                         "/icons/**",
-                        "/actuator/health")
+                        "/actuator/health",
+                        OperatorStatus.PATH)
                     .permitAll()
                     .requestMatchers(AccountSecurity::publicVersionedAsset)
                     .permitAll()

@@ -1,5 +1,6 @@
 """Restore an isolated 9.7.4 application fixture into the 26.10 CI container."""
-from hashlib import sha256
+from datetime import datetime, timezone
+from hashlib import file_digest, sha256
 from http.cookiejar import CookieJar
 import json
 import os
@@ -7,6 +8,8 @@ from pathlib import Path
 import runpy
 import shutil
 import subprocess
+import sys
+import tarfile
 import tempfile
 from urllib.request import HTTPCookieProcessor, ProxyHandler, build_opener
 from uuid import uuid4
@@ -30,6 +33,48 @@ def query(container, sql):
 
 def database(port):
     return f"jdbc:mysql://127.0.0.1:{int(port)}/{schema}"
+
+
+def verify_encrypted_restore(source, photos, directory, config):
+    directory = Path(directory)
+    prior = os.environ.get("OTTHONTAR_PREVIOUS_INVENTORY_JAR")
+    assert prior, "The encrypted restore proof needs the previous Inventory JAR."
+    tree = directory / "snapshot"
+    tree.mkdir()
+    shutil.copytree(photos, tree / "photos")
+    (tree / "config").mkdir()
+    (tree / "config/origins.txt").touch()
+    snapshot = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    (tree / "metadata.txt").write_text(f"database={schema}\ntimestamp_utc={snapshot}\n")
+    (tree / "database.sql").write_bytes(mysql(source, [
+        "mysqldump", "-uroot", "--single-transaction", "--set-gtid-purged=OFF", "--databases", schema,
+    ]))
+    lines = []
+    for path in sorted(tree.rglob("*")):
+        if path.is_file():
+            with path.open("rb") as file:
+                checksum = file_digest(file, "sha256").hexdigest()
+            lines.append(f"{checksum}  {path.relative_to(tree)}\n")
+    (tree / "SHA256SUMS").write_text("".join(lines))
+    identity = directory / "identity.txt"
+    subprocess.run(["age-keygen", "-o", str(identity)], check=True, stderr=subprocess.DEVNULL)
+    recipient = subprocess.check_output(["age-keygen", "-y", str(identity)], text=True).strip()
+    archive = directory / "fixture.tar.age"
+    with subprocess.Popen(["age", "-r", recipient, "-o", str(archive)], stdin=subprocess.PIPE) as encoder:
+        with tarfile.open(fileobj=encoder.stdin, mode="w|") as tar:
+            for path in sorted(tree.iterdir()):
+                tar.add(path, arcname=path.name)
+        encoder.stdin.close()
+        assert encoder.wait() == 0
+    config_path = directory / "smoke.json"
+    config_path.touch(mode=0o600)
+    config_path.write_text(json.dumps(config))
+    script = Path(__file__).resolve().parents[1] / "scripts/restore_ubuntu_backup.py"
+    report = json.loads(subprocess.check_output([sys.executable, str(script), str(archive), str(identity),
+        str(config_path), str(helpers["INVENTORY"]), "--previous-jar", prior]))
+    assert report["restore"] == "verified" and report["previousOnNewSchema"] == "passed"
+    assert report["mysqlVersion"] == "26.10.0.1" and report["flywayVersion"]
+    print("OK: 01D age archive, isolated restore, application JPEG hashes and previous binary against the restored schema")
 
 
 def main():
@@ -73,6 +118,10 @@ def main():
             helpers["request"](client, origin, "/api/calendar?from=2026-11-01&until=2026-12-01")
         assert query(source, f"SELECT COUNT(*) FROM {schema}.photo") == b"1\n"
         print("OK: isolated dump/restore, schema counts, account, original and thumbnail SHA-256, calendar")
+        verify_encrypted_restore(source, photos, directory, {
+            "origin": "http://127.0.0.1", "item": item, "photo": photo,
+            "username": username, "password": password,
+        })
 
 
 if __name__ == "__main__":
