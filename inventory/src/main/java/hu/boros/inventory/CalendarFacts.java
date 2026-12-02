@@ -1,6 +1,5 @@
 package hu.boros.inventory;
 
-import static hu.boros.inventory.CalendarEvent.Status.PLANNED;
 import static hu.boros.inventory.CalendarEvent.Type.*;
 import static org.springframework.http.HttpStatus.*;
 
@@ -53,7 +52,7 @@ class CalendarFacts {
   }
 
   LocalDate today() {
-    return LocalDate.now(clock.withZone(ZoneId.of("Europe/Budapest")));
+    return CalendarTime.today(clock);
   }
 
   static UUID saleId(String itemId) {
@@ -64,22 +63,8 @@ class CalendarFacts {
   void recordSale(String itemId, boolean newlySold) {
     var previous = entities.find(CalendarFact.class, saleId(itemId).toString());
     if (!newlySold && previous != null && previous.eventId != null) return;
-    var plan = onlyPlan(SALE, itemId);
+    var plan = events.onlyOpenPlanForItem(SALE, itemId);
     if (plan != null) attachSale(itemId, previous, plan);
-  }
-
-  void recordMove(String itemId, String origin, String destination) {
-    var fact = new CalendarFact(UUID.randomUUID().toString(), MOVE, itemId);
-    fact.movedOn = today();
-    fact.originLocationId = origin;
-    fact.destinationLocationId = destination;
-    fact.eventId = onlyPlan(MOVE, itemId);
-    entities.persist(fact);
-  }
-
-  private String onlyPlan(CalendarEvent.Type type, String itemId) {
-    var matches = events.openPlansForItems(type, PLANNED, "", List.of(itemId));
-    return matches.size() == 1 ? matches.getFirst().id : null;
   }
 
   private void attachSale(String itemId, CalendarFact existing, String plan) {
@@ -114,6 +99,8 @@ class CalendarFacts {
             && plan.type == before.factType
             && plan.items.containsKey(before.itemId),
         "Az esemény típusának és a kapcsolt tárgynak egyeznie kell.");
+    Ledger.require(
+        compatibleMove(plan, before), "A költözés helyszínei vagy állapota nem egyezik.");
     var stored = entities.find(CalendarFact.class, factId.toString());
     if (before.factType == SALE) attachSale(before.itemId, stored, plan.id);
     else stored.eventId = plan.id;
@@ -127,8 +114,18 @@ class CalendarFacts {
     var actual = findActual(factId);
     if (actual.withdrawn != 0 || actual.eventId != null) return List.of();
     return events.linkable(actual.factType, CalendarEvent.Status.CANCELLED, actual.itemId).stream()
+        .filter(plan -> compatibleMove(plan, actual))
         .map(Calendars::reference)
         .toList();
+  }
+
+  private static boolean compatibleMove(CalendarEvent plan, CalendarActual actual) {
+    return plan.moveOriginId == null
+        || (plan.moveStarted
+            && (plan.status != CalendarEvent.Status.DONE
+                || plan.items.get(actual.itemId).addedAfterClose())
+            && Objects.equals(plan.moveOriginId, actual.originLocationId)
+            && Objects.equals(plan.moveDestinationId, actual.destinationLocationId));
   }
 
   @Transactional(readOnly = true)
@@ -206,6 +203,10 @@ class CalendarFacts {
 
 @org.springframework.context.annotation.Configuration(proxyBeanMethods = false)
 class CalendarTime {
+  static LocalDate today(Clock clock) {
+    return LocalDate.now(clock.withZone(ZoneId.of("Europe/Budapest")));
+  }
+
   @Bean
   Clock calendarClock() {
     return Clock.systemUTC();

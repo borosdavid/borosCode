@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        mysql: ['8.4.8', '9.7.4']
+        mysql: ['8.4.8', '9.7.4', '26.10.0.1']
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     services:
@@ -62,6 +62,60 @@ jobs:
           export OTTHONTAR_SMOKE_DB_URL="jdbc:mysql://127.0.0.1:${MYSQL_TEST_PORT}/inventory_jpa_test_cli"
           python3 tests/first-account-smoke.py
 
+      - name: Check that default and legacy Compose volumes are separate
+        if: matrix.mysql == '26.10.0.1'
+        env:
+          MYSQL_ROOT_PASSWORD: ci-compose-fixture
+          DB_PASSWORD: ci-compose-fixture
+          READER_PASSWORD: ci-compose-fixture
+        run: |
+          docker compose -p otthontar-ci config --format json > /tmp/otthontar-compose26.json
+          OTTHONTAR_MYSQL_VERSION=9.7.4 OTTHONTAR_DB_VOLUME=otthontar-ci_db \
+            OTTHONTAR_PHOTO_VOLUME=otthontar-ci_photos \
+            docker compose -p otthontar-ci config --format json > /tmp/otthontar-compose97.json
+          python3 - <<'PYTHON'
+          import json
+          from pathlib import Path
+          newer, legacy = [json.loads(Path(f'/tmp/otthontar-compose{suffix}.json').read_text())
+                           for suffix in ('26', '97')]
+          assert newer['services']['mysql']['image'] == 'mysql:26.10.0.1'
+          assert legacy['services']['mysql']['image'] == 'mysql:9.7.4'
+          for volume in ('db', 'photos'):
+              assert newer['volumes'][volume]['name'] == f'otthontar-ci_{volume}_mysql26'
+              assert legacy['volumes'][volume]['name'] == f'otthontar-ci_{volume}'
+          PYTHON
+
+      - name: Restore a 9.7.4 application fixture on MySQL 26.10.0.1
+        if: matrix.mysql == '26.10.0.1'
+        env:
+          TARGET_MYSQL: ${{ job.services.mysql.id }}
+          TARGET_PORT: ${{ job.services.mysql.ports['3306'] }}
+          OTTHONTAR_SMOKE_DB_PASSWORD: ci-mysql-fixture
+        run: |
+          export MYSQL_PWD="$OTTHONTAR_SMOKE_DB_PASSWORD"
+          source=$(docker run --detach --publish 127.0.0.1::3306 \
+            --env MYSQL_ROOT_PASSWORD="$MYSQL_PWD" --env MYSQL_ROOT_HOST=% \
+            --env MYSQL_DATABASE=inventory_jpa_test_restore mysql:9.7.4)
+          trap 'docker rm -f "$source" >/dev/null' EXIT
+          for attempt in {1..60}; do
+            if docker exec -e MYSQL_PWD "$source" mysql --protocol=TCP -h127.0.0.1 -uroot \
+                inventory_jpa_test_restore -e 'SELECT 1' >/dev/null 2>&1; then break; fi
+            if [ "$attempt" -eq 60 ]; then docker logs "$source"; exit 1; fi
+            sleep 2
+          done
+          docker exec -e MYSQL_PWD "$TARGET_MYSQL" mysql -uroot \
+            -e 'CREATE DATABASE inventory_jpa_test_restore CHARACTER SET utf8mb4'
+          export SOURCE_MYSQL="$source"
+          export SOURCE_PORT="$(docker port "$source" 3306/tcp | cut -d: -f2)"
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq age
+          baseline=4ea5edc3c6b7dc09cac32b7683839c3b2ff47cec
+          git fetch --no-tags --depth=1 origin "$baseline"
+          git worktree add --detach "$RUNNER_TEMP/otthontar-before-05" "$baseline"
+          mvn -B -ntp -f "$RUNNER_TEMP/otthontar-before-05/pom.xml" -pl inventory -am -DskipTests package
+          export OTTHONTAR_PREVIOUS_INVENTORY_JAR="$RUNNER_TEMP/otthontar-before-05/inventory/target/inventory-1.0.0.jar"
+          python3 tests/mysql-restore-smoke.py
+
   browser:
     name: ${{ matrix.browser }} PWA tests
     strategy:
@@ -101,6 +155,7 @@ jobs:
         run: |
           bash -n scripts/Backup-Ubuntu.sh scripts/Verify-Backup-Ubuntu.sh scripts/tests/Backup-Ubuntu.Tests.sh
           bash scripts/tests/Backup-Ubuntu.Tests.sh
+          python3 tests/ubuntu-ops.py
 
   powershell:
     name: Windows PowerShell tests

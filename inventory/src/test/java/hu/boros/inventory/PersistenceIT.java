@@ -28,6 +28,7 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
+import org.springframework.orm.jpa.EntityManagerFactoryUtils;
 import org.springframework.scheduling.annotation.ScheduledAnnotationBeanPostProcessor;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -431,6 +432,35 @@ class PersistenceIT {
   }
 
   @Test
+  void downloadsThePrivateOriginalWithTheNumberedUtf8AttachmentName() throws Exception {
+    var item = saved(draft(), upload("árvíz.jpg"), upload("árvíz.jpg"));
+    String id = item.get("photos").get(1).get("id").asText();
+    String route = "/api/photos/" + id + "/original";
+    var original = request("GET", route, null);
+    assertStatus(200, original);
+    assertTrue(original.headers().firstValue("Content-Disposition").isEmpty());
+    var attachment = request("GET", route + "?download=true&sequence=3", null);
+    assertStatus(200, attachment);
+    assertArrayEquals(Files.readAllBytes(photoRoot.resolve(id + ".jpg")), attachment.body());
+    var disposition =
+        org.springframework.http.ContentDisposition.parse(
+            attachment.headers().firstValue("Content-Disposition").orElseThrow());
+    assertTrue(disposition.isAttachment());
+    assertEquals("árvíz (3).jpg", disposition.getFilename());
+    assertEquals("no-store", attachment.headers().firstValue("Cache-Control").orElseThrow());
+    assertEquals("_CON.jpg", Photos.downloadName("CON.jpg", 1));
+    assertEquals("út_vonal (2).jpg", Photos.downloadName("út/vonal.jpg", 2));
+    assertStatus(
+        401,
+        HttpClient.newHttpClient()
+            .send(
+                HttpRequest.newBuilder(URI.create(origin + route + "?download=true")).GET().build(),
+                HttpResponse.BodyHandlers.ofByteArray()));
+    Files.delete(photoRoot.resolve(id + ".jpg"));
+    assertStatus(404, request("GET", route + "?download=true", null));
+  }
+
+  @Test
   void rollsBackMetadataPhotosAndVersionAfterImagingOrCoverFailures() throws Exception {
     var draft = draft();
     saved(draft);
@@ -775,6 +805,12 @@ class PersistenceIT {
   }
 
   static void race(Supplier<Integer> first, Supplier<Integer> second) throws Exception {
+    race(first, second, 200, 409);
+  }
+
+  static void race(
+      Supplier<Integer> first, Supplier<Integer> second, int firstStatus, int secondStatus)
+      throws Exception {
     var start = new CountDownLatch(1);
     try (var workers = Executors.newFixedThreadPool(2)) {
       var left =
@@ -793,7 +829,7 @@ class PersistenceIT {
       var outcomes =
           new ArrayList<>(List.of(left.get(10, TimeUnit.SECONDS), right.get(10, TimeUnit.SECONDS)));
       Collections.sort(outcomes);
-      assertEquals(List.of(200, 409), outcomes);
+      assertEquals(List.of(firstStatus, secondStatus), outcomes);
     }
   }
 
@@ -1198,6 +1234,71 @@ class PersistenceIT {
   }
 
   @Test
+  void calendarRecordsOnlyOneFactWhenBothMoveRoutesRace() throws Exception {
+    var moving = draft();
+    String destination = createPlace();
+    moving.put("actionId", "MOVE");
+    moving.put("destination", destination);
+    String item = saved(moving).get("id").asText();
+    var plan = createCalendar(calendarDraft("MOVE", "2026-11-29", item));
+    moving.put("version", 1);
+    moving.put("executeMove", true);
+
+    String route = "/api/items/" + item + "/move?version=1";
+    race(() -> saveUnchecked(moving), () -> postUnchecked(route, null));
+    assertStatus(409, save(moving));
+    assertStatus(409, post(route, null));
+
+    var moved = get("/api/items/" + item);
+    assertEquals(destination, moved.get("location_id").asText());
+    assertTrue(moved.get("version").asLong() == 2 || moved.get("version").asLong() == 3);
+    var facts = get("/api/calendar/" + plan.get("id").asText()).get("facts");
+    assertEquals(1, facts.size());
+    assertEquals(legacyPlace, facts.get(0).get("originLocationId").asText());
+    assertEquals(destination, facts.get(0).get("destinationLocationId").asText());
+    assertEquals(plan.get("id"), facts.get(0).get("eventId"));
+  }
+
+  @Test
+  void bothMoveRoutesRollBackTheItemAndItsLinkedFact() throws Exception {
+    var ledger = context.getBean(Ledger.class);
+    var factory = context.getBean(EntityManagerFactory.class);
+    for (boolean saveAndMove : List.of(false, true)) {
+      var moving = draft();
+      moving.put("actionId", "MOVE");
+      moving.put("destination", createPlace());
+      String item = saved(moving).get("id").asText();
+      String plan = createCalendar(calendarDraft("MOVE", "2026-11-29", item)).get("id").asText();
+      moving.put("version", 1);
+      moving.put("executeMove", true);
+      var draft = json.convertValue(moving, Ledger.Draft.class);
+
+      transaction()
+          .executeWithoutResult(
+              tx -> {
+                if (saveAndMove) ledger.save(draft, List.of(), null);
+                else ledger.transition(UUID.fromString(item), 1, "move");
+                var entities = EntityManagerFactoryUtils.getTransactionalEntityManager(factory);
+                assertNotNull(entities);
+                entities.flush();
+                assertEquals(
+                    plan,
+                    entities
+                        .createNativeQuery(
+                            "select event_id from calendar_inventory_fact where item_id = :id")
+                        .setParameter("id", item)
+                        .getSingleResult());
+                tx.setRollbackOnly();
+              });
+
+      var after = get("/api/items/" + item);
+      assertEquals(legacyPlace, after.get("location_id").asText());
+      assertEquals(1, after.get("version").asLong());
+      assertTrue(get("/api/calendar/" + plan).get("facts").isEmpty());
+    }
+  }
+
+  @Test
   void calendarCanLinkAnAmbiguousMoveOnlyToAValidEvent() throws Exception {
     var moving = draft();
     moving.put("actionId", "MOVE");
@@ -1324,6 +1425,467 @@ class PersistenceIT {
             .get("originLocationId")
             .asText());
     assertEquals(historical, get("/api/calendar/" + historical.get("id").asText()));
+  }
+
+  @Test
+  void bulkMoveDraftsSeparateOriginsAndReplaySafely() throws Exception {
+    String destination = createPlace();
+    String secondOrigin = createPlace();
+    var first = moveItem(legacyPlace);
+    var second = moveItem(legacyPlace);
+    var third = moveItem(secondOrigin);
+    createCalendar(calendarDraft("SALE", "2026-11-29", first.get("id").toString()));
+    var firstInput = movePlanInput(legacyPlace, destination, List.of(first, second));
+    var mixed = new LinkedHashMap<>(firstInput);
+    mixed.put("items", List.of(first, third));
+    assertStatus(409, post("/api/move-plans", mixed));
+    var draft = moveResponse(post("/api/move-plans", firstInput));
+    var replay = moveResponse(post("/api/move-plans", firstInput));
+    assertEquals(draft, replay);
+    String id = draft.get("plan").get("id").asText();
+    var other =
+        moveResponse(
+            post("/api/move-plans", movePlanInput(secondOrigin, destination, List.of(third))));
+    assertNotEquals(id, other.get("plan").get("id").asText());
+    assertTrue(draft.get("plan").get("start").isNull());
+    assertFalse(draft.get("plan").get("started").asBoolean());
+    assertEquals(2, draft.get("items").size());
+    assertTrue(draft.get("items").valueStream().anyMatch(item -> item.get("salePlan").asBoolean()));
+    assertTrue(get("/api/calendar/" + id).get("movePlan").asBoolean());
+    assertFalse(
+        containsId(calendarPeriod("2026-11-29", "2026-11-30", first.get("id").toString()), id));
+    assertEquals(draft, get("/api/move-plans/" + id));
+    assertStatus(422, post("/api/move-plans/" + id + "/start", Map.of("version", 0)));
+  }
+
+  @Test
+  void addToAnExistingCalendarMoveKeepsItsDateAndOriginalCalendarLocation() throws Exception {
+    var first = moveItem(legacyPlace);
+    var extra = moveItem(legacyPlace);
+    var legacy = calendarDraft("MOVE", "2026-11-29", first.get("id").toString());
+    legacy.put("locationId", legacyPlace);
+    var event = createCalendar(legacy);
+    String id = event.get("id").asText();
+    String destination = createPlace();
+    var plan =
+        moveResponse(
+            post(
+                "/api/move-plans/" + id + "/items",
+                Map.of(
+                    "origin",
+                    legacyPlace,
+                    "destination",
+                    destination,
+                    "version",
+                    event.get("version").asLong(),
+                    "items",
+                    List.of(extra))));
+    assertEquals(id, plan.get("plan").get("id").asText());
+    assertEquals("2026-11-29", plan.get("plan").get("start").asText());
+    assertEquals(destination, plan.get("plan").get("destination").asText());
+    assertEquals(2, plan.get("items").size());
+    assertEquals(legacyPlace, get("/api/calendar/" + id).get("locationId").asText());
+  }
+
+  @Test
+  void startedBulkMoveKeepsSevenFactsWhileReschedulingAndAddingToClosedPlan() throws Exception {
+    String destination = createPlace();
+    var group = new ArrayList<Map<String, Object>>();
+    for (int i = 0; i < 12; i++) group.add(moveItem(legacyPlace));
+    var sale =
+        createCalendar(calendarDraft("SALE", "2026-11-29", group.getFirst().get("id").toString()));
+    var state =
+        moveResponse(post("/api/move-plans", movePlanInput(legacyPlace, destination, group)));
+    String id = state.get("plan").get("id").asText();
+    String route = "/api/move-plans/" + id;
+    assertStatus(
+        409,
+        post(
+            route + "/items/" + group.getFirst().get("id") + "/execute",
+            Map.of("version", 0, "itemVersion", 1)));
+    state =
+        moveResponse(
+            request("PUT", route + "/schedule", Map.of("version", 0, "start", "2026-11-29")));
+    long version = state.get("plan").get("version").asLong();
+    var start = Map.of("version", version);
+    try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
+      var first = pool.submit(() -> moveResponse(post(route + "/start", start)));
+      var second = pool.submit(() -> moveResponse(post(route + "/start", start)));
+      state = first.get(15, TimeUnit.SECONDS);
+      assertEquals(state, second.get(15, TimeUnit.SECONDS));
+    }
+    version = state.get("plan").get("version").asLong();
+    var completed = new LinkedHashMap<String, JsonNode>();
+    for (var pick : group.subList(0, 7)) {
+      String itemId = pick.get("id").toString();
+      String execute = route + "/items/" + itemId + "/execute";
+      var input = Map.of("version", version, "itemVersion", 1);
+      state = moveResponse(post(execute, input));
+      assertEquals(state, moveResponse(post(execute, input)));
+      assertEquals(destination, get("/api/items/" + itemId).get("location_id").asText());
+      completed.put(
+          itemId,
+          state
+              .get("items")
+              .valueStream()
+              .filter(item -> itemId.equals(item.get("id").asText()))
+              .findFirst()
+              .orElseThrow()
+              .get("fact"));
+    }
+    assertStatus(409, post(route + "/finish", Map.of("version", version)));
+    state =
+        moveResponse(
+            request(
+                "PUT",
+                route + "/schedule",
+                Map.of("version", version, "start", "2026-12-03", "end", "2026-12-04")));
+    assertEquals(id, state.get("plan").get("id").asText());
+    assertEquals("2026-12-04", state.get("plan").get("end").asText());
+    for (var item : state.get("items")) {
+      String itemId = item.get("id").asText();
+      if (completed.containsKey(itemId)) assertEquals(completed.get(itemId), item.get("fact"));
+      else assertEquals(legacyPlace, item.get("location").asText());
+    }
+    var extra = moveItem(legacyPlace);
+    version = state.get("plan").get("version").asLong();
+    var append = Map.of("version", version, "origin", legacyPlace, "items", List.of(extra));
+    state = moveResponse(post(route + "/items", append));
+    assertEquals(state, moveResponse(post(route + "/items", append)));
+    assertEquals(13, state.get("items").size());
+    version = state.get("plan").get("version").asLong();
+    for (var item : state.get("items")) {
+      if (item.get("fact").isNull())
+        assertStatus(
+            200,
+            post(
+                route + "/items/" + item.get("id").asText() + "/execute",
+                Map.of("version", version, "itemVersion", item.get("version").asLong())));
+    }
+    state = moveResponse(post(route + "/finish", Map.of("version", version)));
+    assertEquals("DONE", state.get("plan").get("status").asText());
+    var late = moveItem(legacyPlace);
+    var addLate =
+        Map.of(
+            "version",
+            state.get("plan").get("version").asLong(),
+            "origin",
+            legacyPlace,
+            "items",
+            List.of(late));
+    state = moveResponse(post(route + "/items", addLate));
+    assertEquals(state, moveResponse(post(route + "/items", addLate)));
+    assertEquals("DONE", state.get("plan").get("status").asText());
+    var lateEntry =
+        state
+            .get("items")
+            .valueStream()
+            .filter(item -> item.get("id").asText().equals(late.get("id")))
+            .findFirst()
+            .orElseThrow();
+    assertTrue(lateEntry.get("afterClose").asBoolean());
+    assertTrue(lateEntry.get("fact").isNull());
+    assertEquals(legacyPlace, lateEntry.get("location").asText());
+    state =
+        moveResponse(
+            post(
+                route + "/items/" + late.get("id") + "/execute",
+                Map.of("version", state.get("plan").get("version").asLong(), "itemVersion", 1)));
+    assertEquals("DONE", state.get("plan").get("status").asText());
+    for (var item : state.get("items")) {
+      String itemId = item.get("id").asText();
+      if (completed.containsKey(itemId)) assertEquals(completed.get(itemId), item.get("fact"));
+    }
+    assertEquals(sale, get("/api/calendar/" + sale.get("id").asText()));
+  }
+
+  @Test
+  void offlineSnapshotSpansLegacyItemsPhotoPagesTrashAndVersionedChanges() throws Exception {
+    var row = draft();
+    var created = saved(row, new Upload("egy.jpg", jpeg), new Upload("kettő.jpg", jpeg));
+    var hidden = saved(draft());
+    String id = created.get("id").asText();
+    String hiddenId = hidden.get("id").asText();
+    var ledger = context.getBean(Ledger.class);
+    ledger.transition(UUID.fromString(hiddenId), hidden.get("version").asLong(), "trash");
+    var initial = offline("/snapshot?limit=1");
+    assertEquals(1, initial.get("format").asInt());
+    String cursor = initial.get("cursor").asText();
+    var all = new HashMap<String, JsonNode>();
+    for (var page = initial; ; ) {
+      assertEquals(cursor, page.get("cursor").asText());
+      for (var item : page.get("items")) assertNull(all.put(item.get("id").asText(), item));
+      if (page.get("next").isNull()) break;
+      page = offline("/snapshot?limit=4&at=" + cursor + "&after=" + page.get("next").asText());
+    }
+    assertEquals(initial.get("total").asInt(), all.size());
+    assertTrue(all.get(hiddenId).get("trashed").asBoolean());
+    assertEquals(created.get("photos"), all.get(id).get("photos"));
+    assertEquals(created.get("cover"), all.get(id).get("cover"));
+    assertTrue(containsId(initial.get("places"), legacyPlace));
+    assertTrue(containsId(initial.get("actions"), "MOVE"));
+    assertTrue(all.keySet().containsAll(legacyIds));
+
+    ledger.transition(UUID.fromString(hiddenId), hidden.get("version").asLong() + 1, "purge");
+    row.put("version", created.get("version").asLong());
+    var edited = saved(row, new Upload("három.jpg", jpeg));
+    var first = offline("/changes?limit=1&after=" + cursor);
+    assertEquals(hiddenId, first.get("deleted").get(0).asText());
+    var second =
+        offline(
+            "/changes?limit=1&at="
+                + first.get("cursor").asText()
+                + "&after="
+                + first.get("next").asText());
+    assertEquals(edited.get("photos"), second.get("items").get(0).get("photos"));
+    assertTrue(second.get("next").isNull());
+    assertStatus(
+        409, offlineResponse("/snapshot?limit=1&at=" + cursor + "&after=" + id, accountId));
+    assertStatus(410, offlineResponse("/changes?after=0:" + UUID.randomUUID(), accountId));
+    assertStatus(403, offlineResponse("/snapshot", UUID.randomUUID().toString()));
+    assertStatus(
+        401,
+        HttpClient.newHttpClient()
+            .send(
+                HttpRequest.newBuilder(URI.create(origin + "/api/offline/v1/snapshot"))
+                    .header("X-Otthontar-User", accountId)
+                    .GET()
+                    .build(),
+                HttpResponse.BodyHandlers.ofByteArray()));
+  }
+
+  @Test
+  void offlineMutationsRetainReceiptsAndUseTheInventoryJournal() throws Exception {
+    String prefix = "/api/offline/v1/mutations/";
+    String device = UUID.randomUUID().toString();
+    String place = UUID.randomUUID().toString();
+    String name = "Offline hely " + place;
+    String placeOperation = prefix + UUID.randomUUID();
+    String originalCursor = offline("/snapshot?limit=1").get("cursor").asText();
+    var location =
+        Map.of(
+            "format",
+            1,
+            "device",
+            device,
+            "id",
+            place,
+            "version",
+            0,
+            "place",
+            Map.of("name", name));
+    assertStatus(200, post(placeOperation, location));
+    assertStatus(200, post(placeOperation, location));
+    assertEquals(place, placeId(name));
+
+    var draft = draft();
+    draft.put("location", place);
+    draft.put("cover", "new:1");
+    String id = draft.get("id").toString();
+    String first = UUID.randomUUID().toString();
+    String second = UUID.randomUUID().toString();
+    String creation = prefix + UUID.randomUUID();
+    var payload =
+        new LinkedHashMap<String, Object>(
+            Map.of(
+                "format",
+                1,
+                "device",
+                device,
+                "id",
+                id,
+                "version",
+                0,
+                "draft",
+                draft,
+                "uploads",
+                List.of(first, second),
+                "photoOrder",
+                List.of(second, first)));
+    var missing = post(creation, payload);
+    assertStatus(409, missing);
+    assertEquals("PHOTO_UPLOAD_MISSING", json.readTree(missing.body()).get("code").asText());
+    assertFalse(containsId(get("/api/items"), id));
+    assertStatus(204, stage(first, "első-offline.jpg", jpeg));
+    assertStatus(204, stage(second, "második-offline.jpg", jpeg));
+    String incomplete =
+        rows("select photo_id from pending_photo_upload where upload_id='" + first + "'")
+            .getFirst()
+            .get("photo_id")
+            .toString();
+    Files.delete(context.getBean(Photos.class).path(incomplete, true));
+    var damaged = post(creation, payload);
+    assertStatus(409, damaged);
+    assertEquals("PHOTO_UPLOAD_MISSING", json.readTree(damaged.body()).get("code").asText());
+    assertStatus(204, stage(first, "első-offline.jpg", jpeg));
+    payload.put("photoOrder", List.of(second));
+    assertStatus(422, post(creation, payload));
+    assertFalse(containsId(get("/api/items"), id));
+    payload.put("photoOrder", List.of(second, first));
+    race(() -> postUnchecked(creation, payload), () -> postUnchecked(creation, payload), 200, 200);
+    var created = post(creation, payload);
+    assertStatus(200, created);
+    var receipt = json.readTree(created.body());
+    var item = receipt.get("item");
+    assertEquals(get("/api/items/" + id), item);
+    assertEquals(receipt.get("photos").get(second), item.get("cover"));
+    assertEquals(receipt.get("photos").get(second), item.get("photos").get(0).get("id"));
+    assertEquals(receipt.get("photos").get(first), item.get("photos").get(1).get("id"));
+    assertArrayEquals(
+        jpeg,
+        request("GET", "/api/photos/" + item.get("cover").asText() + "/original", null).body());
+    assertTrue(containsId(offline("/changes?after=" + originalCursor).get("items"), id));
+
+    var nonmatching = new LinkedHashMap<>(payload);
+    nonmatching.put("trashed", true);
+    assertStatus(409, post(creation, nonmatching));
+    var desktop = new LinkedHashMap<>(draft);
+    desktop.put("version", 1);
+    desktop.put("cover", item.get("cover").asText());
+    desktop.put("name", "Asztali szerkesztés");
+    assertStatus(200, save(desktop));
+    assertEquals(receipt, json.readTree(post(creation, payload).body()));
+    String trash = prefix + UUID.randomUUID();
+    var transition =
+        new LinkedHashMap<String, Object>(
+            Map.of("format", 1, "device", device, "id", id, "version", 1, "trashed", true));
+    assertStatus(409, post(trash, transition));
+    transition.put("version", 2);
+    assertStatus(200, post(trash, transition));
+    assertStatus(200, post(trash, transition));
+    assertTrue(containsId(get("/api/items?trash=true"), id));
+
+    var moving = new LinkedHashMap<>(desktop);
+    moving.put("version", 3);
+    moving.put("actionId", "MOVE");
+    moving.put("destination", legacyPlace);
+    moving.put("executeMove", true);
+    var move = new LinkedHashMap<>(payload);
+    move.remove("uploads");
+    move.put("draft", moving);
+    move.put("version", 3);
+    move.put("trashed", false);
+    move.put("photoOrder", List.of(receipt.get("photos").get(second).asText()));
+    move.put("removedPhotos", List.of(receipt.get("photos").get(first).asText()));
+    var moved = post(prefix + UUID.randomUUID(), move);
+    assertStatus(200, moved);
+    var movedItem = json.readTree(moved.body()).get("item");
+    assertEquals(6, movedItem.get("version").asLong());
+    assertFalse(movedItem.get("trashed").asBoolean());
+    assertEquals(1, movedItem.get("photos").size());
+    assertEquals(legacyPlace, movedItem.get("location_id").asText());
+    assertEquals(
+        "MOVE", calendarPeriod("2026-11-29", "2026-11-30", id).get(0).get("type").asText());
+
+    var selling = new LinkedHashMap<>(moving);
+    selling.remove("executeMove");
+    selling.remove("destination");
+    selling.put("version", 6);
+    selling.put("location", legacyPlace);
+    selling.put("actionId", "SALE");
+    selling.put("status", "SOLD");
+    selling.put("soldDate", "2026-11-29");
+    selling.put("actual", 12000);
+    assertStatus(
+        200,
+        post(
+            prefix + UUID.randomUUID(),
+            Map.of("format", 1, "device", device, "id", id, "version", 6, "draft", selling)));
+    assertEquals(
+        "SALE", get("/api/calendar/facts/" + CalendarFacts.saleId(id)).get("type").asText());
+  }
+
+  @Test
+  void offlineCursorIncludesLaterCommitFirstAndIgnoresRollback() throws Exception {
+    var rowA = saved(draft());
+    var rowB = saved(draft());
+    var rowRollback = saved(draft());
+    var firstId = UUID.fromString(rowA.get("id").asText());
+    var secondId = UUID.fromString(rowB.get("id").asText());
+    var abortedId = UUID.fromString(rowRollback.get("id").asText());
+    String initial = offline("/snapshot?limit=1").get("cursor").asText();
+    var ledger = context.getBean(Ledger.class);
+    var transactions = new TransactionTemplate(context.getBean(PlatformTransactionManager.class));
+    var staged = new CountDownLatch(1);
+    var release = new CountDownLatch(1);
+    try (var pool = Executors.newFixedThreadPool(2)) {
+      var delayed =
+          pool.submit(
+              () ->
+                  transactions.executeWithoutResult(
+                      tx -> {
+                        ledger.transition(firstId, rowA.get("version").asLong(), "trash");
+                        staged.countDown();
+                        await(release);
+                      }));
+      try {
+        await(staged);
+        var early =
+            pool.submit(() -> ledger.transition(secondId, rowB.get("version").asLong(), "trash"));
+        early.get(8, TimeUnit.SECONDS);
+        var middle = offline("/changes?after=" + initial);
+        assertEquals(1, middle.get("items").size());
+        assertEquals(secondId.toString(), middle.get("items").get(0).get("id").asText());
+        transactions.executeWithoutResult(
+            tx -> {
+              ledger.transition(abortedId, rowRollback.get("version").asLong(), "trash");
+              tx.setRollbackOnly();
+            });
+        assertEquals(middle.get("cursor"), offline("/snapshot?limit=1").get("cursor"));
+        release.countDown();
+        delayed.get(8, TimeUnit.SECONDS);
+        var last = offline("/changes?after=" + middle.get("cursor").asText());
+        assertEquals(1, last.get("items").size());
+        assertEquals(firstId.toString(), last.get("items").get(0).get("id").asText());
+        assertTrue(last.get("items").get(0).get("trashed").asBoolean());
+      } finally {
+        release.countDown();
+      }
+    }
+  }
+
+  private static JsonNode offline(String route) throws Exception {
+    var response = offlineResponse(route, accountId);
+    assertStatus(200, response);
+    assertTrue(response.headers().firstValue("Cache-Control").orElse("").contains("no-store"));
+    return json.readTree(response.body());
+  }
+
+  private static HttpResponse<byte[]> offlineResponse(String route, String account)
+      throws Exception {
+    return http.send(
+        HttpRequest.newBuilder(URI.create(origin + "/api/offline/v1" + route))
+            .header("X-Otthontar-User", account)
+            .GET()
+            .build(),
+        HttpResponse.BodyHandlers.ofByteArray());
+  }
+
+  private static Map<String, Object> moveItem(String origin) throws Exception {
+    var item = draft();
+    item.put("location", origin);
+    var created = saved(item);
+    return Map.of("id", created.get("id").asText(), "version", created.get("version").asLong());
+  }
+
+  private static Map<String, Object> movePlanInput(
+      String origin, String destination, List<Map<String, Object>> items) {
+    return Map.of(
+        "id",
+        UUID.randomUUID().toString(),
+        "title",
+        "Költözés",
+        "origin",
+        origin,
+        "destination",
+        destination,
+        "items",
+        items);
+  }
+
+  private static JsonNode moveResponse(HttpResponse<byte[]> response) {
+    assertStatus(200, response);
+    return json.readTree(response.body());
   }
 
   static Map<String, Object> calendarDraft(String type, String date, String itemId) {

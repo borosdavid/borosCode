@@ -13,13 +13,27 @@
     <script defer th:src="@{/auth.js}"></script>
     <script defer th:src="@{/photo-input.js}"></script>
     <script defer th:src="@{/pwa.js}"></script>
+    <script defer th:src="@{/leltar/assets/offline-store.js}"></script>
+    <script defer th:src="@{/leltar/assets/offline-inventory.js}"></script>
     <script defer th:src="@{/inventory.js}"></script>
 </head>
-<body class="workspace" th:attr="data-app-root=@{/},data-upload-limit-mib=${uploadLimitMiB},data-photo-batch-limit-mib=${photoBatchLimitMiB}">
+<body class="workspace" th:attr="data-app-root=@{/},data-offline-shell=${offlineShell},data-upload-limit-mib=${uploadLimitMiB},data-photo-batch-limit-mib=${photoBatchLimitMiB}">
 <a class="skip-link" href="#content">Ugrás a tartalomra</a>
 <header th:replace="~{layout :: header}"></header>
 <main class="workspace-main">
     <p id="connection-status" class="notice" role="status" hidden></p>
+    <a id="offline-login" class="button" th:href="@{/login}" hidden>Bejelentkezés</a>
+    <p id="offline-copy-status" class="notice" role="status" hidden></p>
+    <details id="outbox" class="panel" hidden>
+        <summary>Helyi mentések</summary>
+        <p data-sync-status role="status"></p>
+        <ul data-entries></ul>
+        <div class="actions">
+            <button type="button" data-sync>Szinkronizálás</button>
+            <button type="button" data-export>Helyi mentés exportálása</button>
+            <label>Helyi mentés visszaállítása<input type="file" data-import accept=".otthontar,application/octet-stream"></label>
+        </div>
+    </details>
     <p id="pwa-update" class="notice" role="status" hidden></p>
     <p id="message" class="notice" role="alert" hidden></p>
     <p id="confirmation" class="notice" role="status" hidden></p>
@@ -30,6 +44,17 @@
         <details><summary>Telepítés iPhone-ra</summary><p id="pwa-help"></p></details>
     </aside>
 </main>
+<dialog id="sync-dialog" aria-labelledby="sync-title">
+    <form method="dialog">
+        <h2 id="sync-title">Helyi módosítások feltöltése</h2>
+        <p data-summary></p>
+        <p data-wifi hidden>100 MB feletti fotócsomag. Wi-Fi szükséges. Ha az app nem tudja megállapítani a hálózat típusát, kapcsold ki a mobiladatot és erősítsd meg a kapcsolatot.</p>
+        <div class="actions">
+            <button value="later" autofocus>Most nem</button>
+            <button class="primary" value="upload">Feltöltés és szinkronizálás</button>
+        </div>
+    </form>
+</dialog>
 <dialog id="sale-dialog" aria-labelledby="sale-title">
     <form>
         <h2 id="sale-title">Eladás rögzítése</h2>
@@ -63,10 +88,16 @@
         </div>
     </form>
 </dialog>
+<dialog id="original-photo" aria-labelledby="original-photo-title">
+    <form method="dialog"><button>Bezárás</button></form>
+    <h2 id="original-photo-title"></h2>
+    <p role="status"></p>
+    <div class="original-photo-frame"></div>
+</dialog>
 <template id="editor">
     <form id="itemform" class="editor">
         <a class="back-link" th:href="@{/leltar}">← Vissza a leltárhoz</a>
-        <div class="heading"><h1>Tárgy adatlapja</h1><button class="primary">Mentés</button></div>
+        <div class="heading"><h1>Tárgy adatlapja</h1><button class="primary" type="submit">Mentés</button></div>
         <a class="back-link" data-calendar-event hidden>Új naptáresemény ehhez a tárgyhoz</a>
         <fieldset>
             <legend>Tárgy adatai</legend>
@@ -89,13 +120,21 @@
         </fieldset>
         <fieldset class="photo-panel">
             <legend>Fotók</legend>
+            <div class="wide" data-original-downloads hidden>
+                <div class="actions">
+                    <button type="button" class="primary" data-download-all>Összes eredeti kép letöltése</button>
+                    <span data-download-size></span>
+                </div>
+                <p data-download-status role="status" hidden></p>
+                <ul data-download-extra hidden></ul>
+            </div>
             <div id="gallery" class="gallery wide"></div>
             <label>Fotók kiválasztása<input id="picker" type="file" accept="image/*,.heic,.heif" multiple aria-describedby="photo-help"></label>
             <label>Fotó készítése<input id="camera" type="file" accept="image/*" capture="environment" aria-describedby="photo-help"></label>
-            <p id="photo-help" class="wide form-hint">Legfeljebb 40 MiB képenként és <span th:text="${photoBatchLimitMiB}">400</span> MiB új fotó mentésenként. 100 MB felett Wi-Fi szükséges. A nem mentett fotók a nyitott lapon maradnak.</p>
+            <p id="photo-help" class="wide form-hint">Legfeljebb 40 MiB képenként és <span th:text="${photoBatchLimitMiB}">400</span> MiB új fotó mentésenként. 100 MB felett Wi-Fi szükséges. A Mentés a telepített appban offline is megőrzi a fotókat.</p>
         </fieldset>
         <section id="conflict" class="notice" hidden></section>
-        <div class="editor-actions"><button class="primary">Mentés</button></div>
+        <div class="editor-actions"><button class="primary" type="submit">Mentés</button></div>
     </form>
 </template>
 </body>

@@ -65,7 +65,17 @@ class PhotoUploads {
                 .getSingleResult();
     if (!fingerprint.equals(receipt[0]))
       throw new ResponseStatusException(CONFLICT, "Ehhez a feltöltéshez másik kép tartozik.");
-    String photo = receipt[1] == null ? photos.store(file) : (String) receipt[1];
+    String existing = (String) receipt[1];
+    String photo = existing;
+    if (existing == null || !photos.stagedFilesExist(existing)) {
+      photo = photos.store(file);
+      if (existing != null) {
+        entities
+            .createNativeQuery("insert ignore into file_cleanup(id) values (:photo)")
+            .setParameter("photo", existing)
+            .executeUpdate();
+      }
+    }
     entities
         .createNativeQuery(
             """
@@ -99,14 +109,9 @@ class PhotoUploads {
               .setParameter("account", account)
               .setParameter("upload", id)
               .getResultList();
-      if (found.isEmpty()) {
-        var problem =
-            ProblemDetail.forStatusAndDetail(
-                CONFLICT, "A képfeltöltés lejárt vagy hiányos. A nyitott képek újra feltölthetők.");
-        problem.setProperty("code", "PHOTO_UPLOAD_MISSING");
-        throw new ErrorResponseException(CONFLICT, problem, null);
-      }
+      if (found.isEmpty()) throw missingUpload();
       var row = (Object[]) found.getFirst();
+      if (!photos.stagedFilesExist((String) row[0])) throw missingUpload();
       byId.put(id, new Prepared((String) row[0], (String) row[1]));
       bytes += ((Number) row[2]).longValue();
       if (bytes > maxBatchBytes)
@@ -124,6 +129,14 @@ class PhotoUploads {
           .executeUpdate();
     }
     return ids.stream().map(byId::get).toList();
+  }
+
+  private static ErrorResponseException missingUpload() {
+    var problem =
+        ProblemDetail.forStatusAndDetail(
+            CONFLICT, "A képfeltöltés lejárt vagy hiányos. A helyi képek újra feltölthetők.");
+    problem.setProperty("code", "PHOTO_UPLOAD_MISSING");
+    return new ErrorResponseException(CONFLICT, problem, null);
   }
 
   @Scheduled(fixedDelay = 60_000)

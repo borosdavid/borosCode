@@ -41,6 +41,10 @@ public class Photos {
     return root.resolve(UUID.fromString(id) + (small ? ".small.jpg" : ".jpg"));
   }
 
+  boolean stagedFilesExist(String id) {
+    return Files.isRegularFile(path(id, false)) && Files.isRegularFile(path(id, true));
+  }
+
   static void validate(MultipartFile file) {
     String name = file.getOriginalFilename();
     Ledger.require(
@@ -74,7 +78,9 @@ public class Photos {
       var result = client.send(req, HttpResponse.BodyHandlers.ofByteArray());
       if (result.statusCode() == 422)
         throw new ResponseStatusException(UNPROCESSABLE_ENTITY, "Érvénytelen JPG: " + name);
-      if (result.statusCode() != 200) throw new IOException("HTTP " + result.statusCode());
+      if (result.statusCode() != 200 || result.body().length == 0) {
+        throw new IOException("Érvénytelen előnézet, HTTP " + result.statusCode());
+      }
       Files.write(path(id, false), original, StandardOpenOption.CREATE_NEW);
       Files.write(path(id, true), result.body(), StandardOpenOption.CREATE_NEW);
       return id;
@@ -104,7 +110,28 @@ public class Photos {
       if (remove(entry.id)) cleanup.deleteById(entry.id);
   }
 
-  boolean exists(String id) {
-    return photoRecords.existsById(id);
+  static String downloadName(String stored, int sequence) {
+    String safe = stored.replaceAll("[\\p{Cc}\\p{Cf}<>:\"/\\\\|?*]", "_").replaceAll("[ .]+$", "");
+    if (safe.isBlank()) safe = "fotó.jpg";
+    if (safe.matches("(?i)^(con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(?:\\..*)?$"))
+      safe = "_" + safe;
+    if (sequence == 1) return safe;
+    int extension = safe.lastIndexOf('.');
+    if (extension <= 0) extension = safe.length();
+    return safe.substring(0, extension) + " (" + sequence + ")" + safe.substring(extension);
+  }
+
+  InventoryViews.PhotoView view(PhotoEntity photo) {
+    Long bytes = null;
+    try {
+      bytes = Files.size(path(photo.id, false));
+    } catch (IOException ignored) {
+      // The row may survive a missing file on an older installation.
+    }
+    return new InventoryViews.PhotoView(photo.id, photo.filename, bytes);
+  }
+
+  PhotoEntity record(String id) {
+    return photoRecords.findById(id).orElseThrow(() -> new ResponseStatusException(NOT_FOUND));
   }
 }

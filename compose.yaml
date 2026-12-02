@@ -1,6 +1,6 @@
 services:
   mysql:
-    image: mysql:9.7.4
+    image: mysql:${OTTHONTAR_MYSQL_VERSION:-26.10.0.1}
     environment:
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?}
       MYSQL_DATABASE: inventory
@@ -38,4 +38,6 @@ services:
       imaging: {condition: service_started}
 volumes:
   db:
+    name: ${OTTHONTAR_DB_VOLUME:-${COMPOSE_PROJECT_NAME}_db_mysql26}
   photos:
+    name: ${OTTHONTAR_PHOTO_VOLUME:-${COMPOSE_PROJECT_NAME}_photos_mysql26}

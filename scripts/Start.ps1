@@ -64,8 +64,26 @@ if(!(Healthy $inventoryUrl)){
     }
     $mode | Set-Content $modeFile
     if($mode -eq 'docker'){
-        docker compose up -d --build
-        if($LASTEXITCODE){throw 'A Docker indítása sikertelen. Indítsd el a Docker Desktopot, majd próbáld újra.'}
+        $legacyVolumes=$false
+        if (!$env:OTTHONTAR_MYSQL_VERSION -and !$env:OTTHONTAR_DB_VOLUME -and !$env:OTTHONTAR_PHOTO_VOLUME) {
+            $legacyDb=$env:COMPOSE_PROJECT_NAME+'_db'
+            $volumes=docker volume ls --format '{{.Name}}'
+            if ($LASTEXITCODE) { throw 'A Docker-kötetek nem ellenőrizhetők.' }
+            if ($volumes -contains $legacyDb) {
+                $legacyVolumes=$true
+                $env:OTTHONTAR_MYSQL_VERSION='9.7.4'
+                $env:OTTHONTAR_DB_VOLUME=$legacyDb
+                $env:OTTHONTAR_PHOTO_VOLUME=$env:COMPOSE_PROJECT_NAME+'_photos'
+            }
+        }
+        try {
+            docker compose up -d --build
+            if($LASTEXITCODE){throw 'A Docker indítása sikertelen. Indítsd el a Docker Desktopot, majd próbáld újra.'}
+        } finally {
+            if ($legacyVolumes) {
+                Remove-Item Env:OTTHONTAR_MYSQL_VERSION,Env:OTTHONTAR_DB_VOLUME,Env:OTTHONTAR_PHOTO_VOLUME
+            }
+        }
     }else{
         $mysqlBin="$toolsDir/mysql-9.7.4-winx64/bin"
         $java=(Get-Command java.exe -ErrorAction SilentlyContinue).Source

@@ -4,8 +4,12 @@ const assert = require('node:assert/strict');
 const http = require('node:http');
 const fs = require('node:fs/promises');
 const path = require('node:path');
+const {createHash} = require('node:crypto');
 const {calendarFixture, checkCalendar} = require('./calendar.cjs');
 const calendar = calendarFixture();
+const {offlineFixture, checkOffline, checkOfflineEditing} = require('./offline-inventory.cjs');
+const offline = offlineFixture();
+const {checkMovePlans} = require('./move-plans.cjs');
 const root = path.resolve(__dirname,'../inventory/src/main/resources');
 const types = {'.js':'text/javascript','.css':'text/css','.html':'text/html','.webmanifest':'application/manifest+json','.png':'image/png'};
 let expiredSession = false, fixtureUser = 'account-1';
@@ -16,7 +20,7 @@ const sampleItems = [
     {id:'fixture-1', name:'Állólámpa', place:'Lakás', location_id:'place-1', cover:'photo-1', status:'KEEP', action_id:'MOVE', destination_id:'place-2', version:1},
     {id:'fixture-2', name:'Szék a hosszú nevű tárgyak elrendezésének ellenőrzéséhez', place:'Raktár', location_id:'place-2', status:'LISTED', action_id:'SALE', version:1}
 ];
-let fixtureItems;
+let fixtureItems, bulkPhotos;
 
 function changeFixtureItem(item, operation) {
     if (operation === 'sold') item.status = 'SOLD';
@@ -30,14 +34,16 @@ function changeFixtureItem(item, operation) {
     item.version++;
 }
 
-async function fixturePage(filename, prefix) {
+async function fixturePage(filename, prefix, shell) {
     const read = name => fs.readFile(path.join(root, 'templates', name + '.html'), 'utf8');
     let html = await read(filename);
-    if (filename === 'inventory/index' || filename === 'calendar/index') {
-        const header = (await read('layout')).match(/<header[\s\S]+?<\/header>/)[0];
+    if (filename === 'inventory/index' || filename.startsWith('calendar/')) {
+        let header = (await read('layout')).match(/<header[\s\S]+?<\/header>/)[0];
+        if (shell) header = header.replace(/<form[\s\S]+?<\/form>/, '');
         html = html.replace(/<header th:replace="[^"]*"><\/header>/, header)
-            .replace(/th:attr="data-app-root=@\{\/\}(?:,data-upload-limit-mib=[^"]+)?"/, `data-app-root="${prefix}/" data-upload-limit-mib="200"`);
+            .replace(/th:attr="data-app-root=@\{\/\}(?:,[^"]+)?"/, `data-app-root="${prefix}/" data-offline-shell="${Boolean(shell)}" data-upload-limit-mib="200"`);
     }
+    html = html.replace('th:attr="data-app-root=@{/}"', `data-app-root="${prefix}/"`);
     if (filename === 'login') html = html.replace(/<p[^>]*th:if="[^"]*"[^>]*>[^<]*<\/p>/g, '');
     return html.replace(/th:(src|href|action)="@\{([^}]+)\}"/g, (_, attribute, value) => `${attribute}="${prefix}${value}"`);
 }
@@ -58,6 +64,7 @@ const server = http.createServer(async (req,res) => {
         if(route.startsWith('/api/')) {
             if(expiredSession){res.writeHead(401,{'Content-Type':'application/json'});res.end(JSON.stringify({detail:'Jelentkezz be újra.'}));return;}
             if(route==='/api/session'){res.setHeader('Content-Type','application/json');res.end(JSON.stringify({id:fixtureUser,username:'alice',headerName:'X-CSRF-TOKEN',token:'fixture-token'}));return;}
+            if (await offline.handle(req, res, route, url.searchParams)) return;
             if (route === '/api/calendar' || route.startsWith('/api/calendar/')) {
                 await calendar.handle(req, res, route, url.searchParams);
                 return;
@@ -117,6 +124,29 @@ const server = http.createServer(async (req,res) => {
                 res.writeHead(failSave?413:200,{'Content-Type':'application/json'});
                 res.end(JSON.stringify(failSave?{detail:'Túl nagy kérés. A piszkozat megmarad.'}:{}));return;
             }
+            if (bulkPhotos) {
+                const match = route.match(/^\/api\/photos\/(bulk-\w+)\/(original|small)$/);
+                if (match) {
+                    const photo = bulkPhotos.files.find(file => file.id === match[1]);
+                    if (!photo || photo.missing) { res.writeHead(404); res.end(); return; }
+                    if (match[2] === 'original') bulkPhotos.requests.push(photo.id);
+                    const headers = {'Content-Type':'image/jpeg'};
+                    if (url.searchParams.get('download')) {
+                        const number = Number(url.searchParams.get('sequence') || 1);
+                        const filename = number === 1 ? photo.filename : photo.filename.replace(/\.jpg$/, ' (' + number + ').jpg');
+                        headers['Content-Disposition'] = "attachment; filename*=UTF-8''" + encodeURIComponent(filename);
+                    }
+                    res.writeHead(200, headers); res.end(photo.bytes); return;
+                }
+                if (route === '/api/items/fixture-1' || route === '/api/items/fixture-2') {
+                    const item = sampleItems.find(row => route.endsWith(row.id));
+                    const photos = item.id === 'fixture-1' ? bulkPhotos.files.map(photo => ({
+                        id:photo.id, filename:photo.filename, originalBytes:photo.bytes.length
+                    })) : [];
+                    res.writeHead(200, {'Content-Type':'application/json'});
+                    res.end(JSON.stringify({...item, cover:photos[0]?.id, photos})); return;
+                }
+            }
             if(route==='/api/photos/photo-1/small') {
                 const icon = await fs.readFile(path.join(root,'static/icons/icon-192.png'));
                 res.writeHead(200, {'Content-Type':'image/png'});res.end(icon);return;
@@ -141,9 +171,10 @@ const server = http.createServer(async (req,res) => {
             const data = lists[route] ?? [];
             res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify(data));return;
         }
+        if (route === '/leltar/offline') { res.writeHead(302, {Location: prefix + '/leltar'});res.end();return; }
         if(/^\/leltar(?:\/[^/]+)?$/.test(route)||route==='/offline.html'||route==='/login') {
-            const template = {'/offline.html':'offline', '/login':'login', '/leltar/naptar':'calendar/index'}[route] ?? 'inventory/index';
-            const html = await fixturePage(template, prefix);
+            const template = {'/login':'login', '/leltar/naptar':'calendar/index', '/leltar/koltozesi-tervek':'calendar/move-plans'}[route] ?? 'inventory/index';
+            const html = await fixturePage(template, prefix, route === "/offline.html");
             res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});res.end(html);return;
         }
         if(failAsset && route==='/manifest.webmanifest'){res.writeHead(503);res.end();return;}
@@ -316,6 +347,7 @@ async function browserChecks(browser, base, prefix) {
     nextWorker = false; failAsset = false; dropSaveResponse = false; serverUnavailable = false; itemsUnavailable = false;
     fixtureItems = structuredClone(sampleItems);
     await checkCalendar(browser, origin, calendar, value => { expiredSession = value; });
+    await checkMovePlans(browser, origin);
     await checkInstallHelp(browser, origin);
     await checkLocationApproval(browser, origin);
     await checkLargeUpload(browser, origin);
@@ -411,9 +443,9 @@ async function browserChecks(browser, base, prefix) {
         await page.getByText('Tárgy visszaállítva.',{exact:true}).waitFor();
         console.log(`OK: ${prefix || '/'} search, loading, errors, sale, move, trash and restore.`);
         await page.goto(origin+'/leltar/fixture-1');
-        const savedPhoto = '#gallery a.photo-preview';
+        const savedPhoto = '#gallery .photo-preview';
         await page.locator('#gallery img').waitFor();
-        assert.equal(await page.locator('#gallery figure a').getAttribute('href'),prefix+'/api/photos/photo-1/original');
+        assert.equal(await page.locator('#gallery figure a').getAttribute('href'),prefix+'/api/photos/photo-1/original?download=true');
         assert.equal(await page.locator(savedPhoto).count(), 1);
         await checkPhotoFrame(page, savedPhoto, mobile, 300, 900);
         await checkPhotoFrame(page, savedPhoto, desktop, 900, 300);
@@ -526,7 +558,7 @@ async function browserChecks(browser, base, prefix) {
         const dbValue=await fresh.evaluate(()=>new Promise(resolve=>{const r=indexedDB.open('otthontar-retention-test');r.onsuccess=()=>{const db=r.result;const tx=db.transaction('drafts');const get=tx.objectStore('drafts').get('draft');get.onsuccess=()=>{resolve(get.result);db.close();};};}));
         assert.equal(dbValue,'keep');
         const cached=await fresh.evaluate(async key=>({keys:await caches.keys(),urls:(await(await caches.open(key)).keys()).map(r=>r.url)}),nextKey);
-        assert.ok(cached.keys.includes('unrelated-app'));assert.ok(!cached.urls.some(u=>u.includes('/api/')||/\/leltar/.test(u)));
+        assert.ok(cached.keys.includes('unrelated-app'));assert.ok(!cached.urls.some(u=>u.includes('/api/')||/\/leltar(?:\/(?!assets\/)|$)/.test(u)));
         await fresh.waitForFunction(()=>navigator.serviceWorker.controller?.state==='activated');
         // Fail the actual HTTP connection, including fetches made by the service worker.
         serverUnavailable=true;
@@ -534,10 +566,89 @@ async function browserChecks(browser, base, prefix) {
         await fresh.getByRole('heading',{name:'A szerver nem érhető el'}).waitFor();
         assert.equal(await fresh.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
         assert.equal(await fresh.evaluate(url=>fetch(url).then(()=>true,()=>false),origin+'/api/items'),false);
-        assert.ok(await fresh.locator('.entry-panel').evaluate(el=>getComputedStyle(el).borderRadius!=='0px'));
+        assert.ok(await fresh.locator('body').evaluate(el=>el.classList.contains('workspace')));
         assert.deepEqual(errors,[]);
         console.log(`OK: ${prefix || '/'} offline deep-link, themed shell, API exclusion, atomic update and cache retention.`);
     }finally{await context.close();}
+}
+
+async function checkBulkDownloads(browser, origin) {
+    const context = await browser.newContext();
+    try {
+        const page = await context.newPage();
+        const jpeg = Buffer.from((await page.evaluate(() => document.createElement('canvas').toDataURL('image/jpeg'))).split(',')[1], 'base64');
+        const files = ['árvíz.jpg','árvíz.jpg','árvíz (2).jpg'].map((filename,index) => ({
+            id:'bulk-' + index, filename, bytes:Buffer.concat([jpeg,Buffer.alloc(index + 1,index)])
+        }));
+        bulkPhotos = {files, requests:[]};
+        await page.goto(origin + '/leltar/fixture-2');
+        await page.locator('#itemform').waitFor();
+        const button = page.getByRole('button', {name:'Összes eredeti kép letöltése'});
+        assert.equal(await button.count(), 0);
+        await page.goto(origin + '/leltar/fixture-1');
+        const links = page.locator('#gallery a[download]');
+        await links.last().waitFor();
+        assert.deepEqual(await links.evaluateAll(elements => elements.map(link => link.download)),
+            ['árvíz.jpg','árvíz (3).jpg','árvíz (2).jpg']);
+        assert.deepEqual(bulkPhotos.requests, []);
+        const total = files.reduce((sum, photo) => sum + photo.bytes.length, 0);
+        await page.getByText('3 kép · ' + new Intl.NumberFormat('hu-HU', {maximumFractionDigits:2}).format(total / 1000) + ' KB').waitFor();
+        await page.locator('input[name=name]').fill('Megőrzendő piszkozat');
+        await page.locator('#picker').setInputFiles({name:'helyi.jpg',mimeType:'image/jpeg',buffer:jpeg});
+        await page.locator('#gallery figure').nth(3).waitFor();
+        assert.equal(await links.count(), 3);
+        const received = [];
+        const record = download => received.push(download);
+        page.on('download', record);
+        await button.click();
+        await page.getByText('A letöltési kéréseket átadtuk a böngészőnek.', {exact:false}).waitFor();
+        await expectDownloads(3);
+        page.off('download', record);
+        const digest = bytes => createHash('sha256').update(bytes).digest('hex');
+        const expectedNames = ['árvíz.jpg','árvíz (3).jpg','árvíz (2).jpg'];
+        async function expectDownloads(count) {
+            for (let attempt = 0; received.length < count && attempt < 100; attempt++) await page.waitForTimeout(100);
+            assert.equal(received.length, count);
+        }
+        for (const download of received) {
+            const index = expectedNames.indexOf(download.suggestedFilename());
+            assert.ok(index >= 0);
+            assert.equal(digest(await fs.readFile(await download.path())), digest(files[index].bytes));
+        }
+        assert.deepEqual([...bulkPhotos.requests].sort(), files.map(photo => photo.id));
+        assert.equal(await page.locator('input[name=name]').inputValue(), 'Megőrzendő piszkozat');
+        assert.equal(new URL(page.url()).pathname, new URL(origin + '/leltar/fixture-1').pathname);
+
+        await page.evaluate(() => document.addEventListener('click', event => {
+            if (!event.isTrusted && event.target instanceof HTMLAnchorElement && event.target.download) {
+                event.preventDefault();
+            }
+        }, true));
+        await button.click();
+        assert.equal(bulkPhotos.requests.length, 3);
+        const fallback = page.waitForEvent('download');
+        await links.nth(1).click();
+        assert.equal((await fallback).suggestedFilename(), 'árvíz (3).jpg');
+
+        files[0].missing = true;
+        const unavailable = await context.request.get(origin + '/api/photos/bulk-0/original?download=true');
+        assert.equal(unavailable.status(), 404);
+        const other = page.waitForEvent('download');
+        await links.nth(2).click();
+        assert.equal(await (await other).failure(), null);
+        files[0].missing = false;
+
+        await context.setOffline(true);
+        await page.getByText('Az eredeti képek letöltéséhez kapcsolat kell az Otthontár szerverével.').waitFor();
+        assert.equal(await button.isDisabled(), true);
+        await context.setOffline(false);
+        const retried = page.waitForEvent('download');
+        await links.first().click();
+        assert.equal(await (await retried).failure(), null);
+        expiredSession = true;
+        assert.equal((await context.request.get(origin + '/api/photos/bulk-0/original?download=true')).status(), 401);
+        console.log('OK: original photos download individually with identical bytes, a retained draft and a per-photo fallback.');
+    } finally { bulkPhotos = null; expiredSession = false; await context.close(); }
 }
 
 (async()=>{
@@ -549,5 +660,12 @@ async function browserChecks(browser, base, prefix) {
     try {
         await browserChecks(browser, origin, '');
         await browserChecks(browser, origin, '/otthontar');
+        serverUnavailable = false; expiredSession = false; nextWorker = false;
+        await checkBulkDownloads(browser, origin + '/otthontar');
+        await checkOffline(browser, origin, offline);
+        expiredSession = false;
+        await checkOffline(browser, origin + '/otthontar', offline);
+        expiredSession = false;
+        await checkOfflineEditing(browser, origin + '/otthontar', offline);
     } finally { await browser.close(); await new Promise(resolve=>server.close(resolve)); }
 })().catch(error=>{console.error(error);process.exitCode=1;server.close();});

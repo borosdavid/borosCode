@@ -11,6 +11,7 @@ import re
 import select
 import socket
 import subprocess
+import sys
 import tempfile
 import time
 from urllib.error import HTTPError, URLError
@@ -214,7 +215,19 @@ def main():
             web_env.update(APP_CONTEXT_PATH=context_path, APP_UPLOAD_MAX_REQUEST_SIZE="90MB")
             with service(INVENTORY, port, directory, web_env) as origin:
                 client = build_opener(ProxyHandler({}), HTTPCookieProcessor(CookieJar()))
+                sys.path.insert(0, str(ROOT / "scripts"))
+                from otthontar_ops import Probe, digest, probe_application, running_jar
+
+                status = json.loads(request(client, origin, "/actuator/otthontar-status"))
+                check(set(status) == {"pid", "profiles", "databaseVersion", "flywayVersion",
+                                      "pendingMigrations", "migrationFailed"}, "Unexpected operator status fields.")
+                check(status["profiles"] == ["default"] and status["databaseVersion"]
+                      and status["flywayVersion"] and status["pendingMigrations"] == 0
+                      and not status["migrationFailed"], "Unexpected DB, profile or schema state.")
+                check(running_jar(status["pid"], INVENTORY) == digest(INVENTORY),
+                      "The observed JAR differs from the packaged Inventory JAR.")
                 request(client, origin, "/api/items", expected=401)
+                request(client, origin, "/api/offline/v1/snapshot", expected=401)
                 login_page = request(client, origin, "/leltar").decode()
                 check(f'action="{context_path}/login"' in login_page, "The login form left the app path.")
                 headers = login(client, origin, username, password)
@@ -232,16 +245,48 @@ def main():
                     check(asset is not None, f"Missing content-versioned calendar {extension} path.")
                     check(marker in request(client, origin, asset.group(1)),
                           f"The calendar {extension} resource could not be read.")
+                move_page = request(client, origin, "/leltar/koltozesi-tervek").decode()
+                move_asset = re.search(r'"' + re.escape(context_path) +
+                                       r'(/leltar/assets/move-plans-[0-9a-f]{32}\.js)"', move_page)
+                check(move_asset and b"saveGroups" in request(client, origin, move_asset.group(1)),
+                      "The versioned move planner could not be reached.")
                 print("OK: calendar page and content-versioned assets under the application path")
-                check(f'href="{context_path}/leltar"' in request(client, origin, "/offline.html").decode(),
-                      "The offline page left the app path.")
+                offline_page = request(build_opener(ProxyHandler({})), origin, "/offline.html").decode()
+                check('data-offline-shell="true"' in offline_page and 'id="logout-form"' not in offline_page,
+                      "The shared shell must work anonymously and contain no logout token.")
+                check(f'href="{context_path}/leltar"' in offline_page, "The offline page left the app path.")
+                offline_asset = re.search(r'"' + re.escape(context_path) +
+                                          r'(/leltar/assets/offline-inventory-[0-9a-f]{32}\.js)"', offline_page)
+                check(offline_asset and b"OfflineInventoryStore" in
+                      request(build_opener(ProxyHandler({})), origin, offline_asset.group(1)),
+                      "The offline fallback cannot load its content-versioned public script.")
                 manifest = json.loads(request(client, origin, "/manifest.webmanifest"))
                 check(manifest["start_url"] == "./leltar", "The manifest start URL left the app path.")
+                empty = json.loads(request(client, origin, "/api/offline/v1/snapshot", headers=headers))
                 item_id, photo_id = save_fixture(client, origin, headers)
+                updated = json.loads(request(client, origin, "/api/offline/v1/changes?after=" + empty["cursor"],
+                                             headers=headers))
+                item = next((row for row in updated["items"] if row["id"] == item_id), None)
+                check(item and item["photos"][0]["id"] == photo_id,
+                      "The offline change did not include the new item and its preview ID.")
+                online = json.loads(request(client, origin, f"/api/items/{item_id}"))
+                photo_path = f"/api/photos/{photo_id}/original"
+                req = Request(origin + photo_path + "?download=true")
+                with client.open(req, timeout=5) as downloaded:
+                    check(downloaded.headers["Content-Disposition"].startswith("attachment"),
+                          "The original should download as a file.")
+                    check("no-store" in downloaded.headers["Cache-Control"],
+                          "The original should not survive in the HTTP cache.")
+                    length = len(downloaded.read())
+                check(item["photos"][0]["originalBytes"] == online["photos"][0]["originalBytes"] == length,
+                      "Both views should show the byte size of the original file.")
                 check(request(client, origin, f"/api/photos/{photo_id}/small").startswith(b"\xff\xd8"),
                       "Imaging did not produce a JPEG preview.")
-            with service(INVENTORY, port, directory, web_env) as origin:
+            with service(INVENTORY, port, directory, dict(web_env, SESSION_COOKIE_SECURE="true")) as origin:
                 request(client, origin, "/api/items", expected=401)
+                probe_application({"origin": origin, "username": username, "password": password,
+                                   "item": item_id, "photo": photo_id})
+                client = Probe(origin).client
                 login(client, origin, username, password)
                 saved = json.loads(request(client, origin, f"/api/items/{item_id}"))
                 check(saved["cover"] == photo_id, "The cover did not persist across the restart.")

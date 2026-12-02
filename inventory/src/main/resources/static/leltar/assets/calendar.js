@@ -367,7 +367,8 @@
             const event = await api('calendar/' + encodeURIComponent(id));
             if (request !== detailRequest) return;
             notice(byId('feedback'), '');
-            fillEditor(event, trigger);
+            if (event.movePlan) location.assign(url('leltar/koltozesi-tervek?plan=' + encodeURIComponent(event.id)));
+            else fillEditor(event, trigger);
         } catch (error) {
             if (request === detailRequest) notice(byId('feedback'), error.message);
         } finally {
@@ -435,6 +436,26 @@
         }
     }
 
+    async function loadDrafts() {
+        const panel = byId('drafts');
+        if (!panel) return;
+        try {
+            const drafts = (await api('move-plans')).filter(plan => plan.managed && !plan.start && plan.status === 'PLANNED');
+            byId('draft-list').replaceChildren(...drafts.map(plan => {
+                const item = node('li');
+                const link = node('a', plan.title);
+                link.href = url('leltar/koltozesi-tervek?plan=' + encodeURIComponent(plan.id));
+                item.append(link);
+                return item;
+            }));
+            panel.hidden = !drafts.length;
+        } catch {
+            // The dated calendar remains independently available if drafts cannot be loaded.
+            byId('draft-list').textContent = 'A költözési piszkozatok most nem tölthetők be.';
+            panel.hidden = false;
+        }
+    }
+
     async function initialize() {
         if (initializing) return;
         initializing = true;
@@ -462,6 +483,7 @@
                 }
             } else if (launch.has('item')) newEvent(byId('new'), launch.get('item'));
             chooseMonth(month);
+            loadDrafts();
         } catch (error) {
             showLoadError(error);
             byId('loading').hidden = true;

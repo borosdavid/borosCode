@@ -3,11 +3,11 @@
 const appPath = path => new URL(path, self.location.href).pathname;
 const root = appPath('./');
 const cachePrefix = root === '/' ? 'otthontar-shell-' : `otthontar-context:${root}:shell-`;
-const VERSION = cachePrefix + 'v13';
+const VERSION = cachePrefix + 'v19';
 const OFFLINE = appPath('offline.html');
 const INVENTORY = appPath('leltar');
 const ASSETS = [OFFLINE, ...['inventory.css','inventory.js','auth.js','photo-input.js','pwa.js',
-    'manifest.webmanifest','icons/icon-180.png','icons/icon-192.png','icons/icon-512.png'].map(appPath)];
+    'leltar/assets/offline-store.js','leltar/assets/offline-inventory.js','manifest.webmanifest','icons/icon-180.png','icons/icon-192.png','icons/icon-512.png'].map(appPath)];
 self.addEventListener('install', event => {
     // addAll is atomic; a failed installation leaves the active worker/cache intact.
     // No skipWaiting: an open editor must not switch application versions mid-save.
@@ -27,8 +27,19 @@ self.addEventListener('fetch', event => {
     // API (including photographs), auth and all unknown resources are network-only.
     if (url.pathname === appPath('api') || url.pathname.startsWith(appPath('api/'))) return;
     if (request.mode === 'navigate' && (url.pathname === INVENTORY || url.pathname.startsWith(INVENTORY + '/'))) {
-        event.respondWith(fetch(request).catch(() => caches.open(VERSION).then(cache => cache.match(OFFLINE))));
-    } else if (!url.search && ASSETS.includes(url.pathname)) {
-        event.respondWith(caches.open(VERSION).then(async cache => (await cache.match(url.pathname)) || fetch(request)));
+        const fallback = () => caches.open(VERSION).then(cache => cache.match(OFFLINE));
+        event.respondWith(fetch(request).then(response =>
+            [502, 503, 504].includes(response.status) ? fallback() : response, fallback));
+    } else if (!url.search) {
+        // Thymeleaf fingerprints the fallback shell's assets. Resolve only known shell paths.
+        const asset = url.pathname.replace(/-[0-9a-f]{32}(?=\.(?:js|css|webmanifest)$)/, '');
+        if (ASSETS.includes(asset)) {
+            event.respondWith(caches.open(VERSION).then(async cache => {
+                if (asset === url.pathname) return (await cache.match(asset)) || fetch(request);
+                const response = await fetch(request).catch(() => null);
+                if (response && response.status < 500) return response;
+                return (await cache.match(asset)) || response || Response.error();
+            }));
+        }
     }
 });

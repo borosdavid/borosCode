@@ -3,6 +3,7 @@ package hu.boros.inventory;
 import static org.springframework.http.HttpStatus.*;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import hu.boros.inventory.move.MoveRecorder.CompletedMove;
 import jakarta.persistence.EntityManager;
 import java.math.BigDecimal;
 import java.net.URI;
@@ -31,7 +32,25 @@ public class Ledger {
       String cover,
       String actionId,
       UUID destination,
-      @JsonInclude(JsonInclude.Include.NON_NULL) Boolean executeMove) {}
+      @JsonInclude(JsonInclude.Include.NON_NULL) Boolean executeMove) {
+    Draft withVersion(long updated) {
+      return new Draft(
+          id,
+          updated,
+          name,
+          description,
+          location,
+          status,
+          asking,
+          link,
+          actual,
+          soldDate,
+          cover,
+          actionId,
+          destination,
+          executeMove);
+    }
+  }
 
   record Place(UUID id, String name) {}
 
@@ -44,6 +63,8 @@ public class Ledger {
   final Photos photos;
   private final CalendarFacts facts;
   private final CalendarLocationChanges locationChanges;
+  private final ItemMoves moves;
+  private final InventoryChanges offline;
 
   Ledger(
       EntityManager entities,
@@ -54,7 +75,9 @@ public class Ledger {
       FileCleanupRepository cleanup,
       Photos photos,
       CalendarFacts facts,
-      CalendarLocationChanges locationChanges) {
+      CalendarLocationChanges locationChanges,
+      ItemMoves moves,
+      InventoryChanges offline) {
     this.entities = entities;
     this.locations = locations;
     this.items = items;
@@ -64,6 +87,8 @@ public class Ledger {
     this.photos = photos;
     this.facts = facts;
     this.locationChanges = locationChanges;
+    this.moves = moves;
+    this.offline = offline;
   }
 
   static void require(boolean ok, String message) {
@@ -92,6 +117,7 @@ public class Ledger {
       entities.persist(new LocationEntity(UUID.randomUUID().toString(), p.name().strip()));
       locations.flush();
     } else changed(locations.rename(p.id().toString(), p.name().strip()));
+    offline.catalog();
   }
 
   @Transactional(readOnly = true)
@@ -109,7 +135,7 @@ public class Ledger {
             .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, "A tárgy nem található."));
     var pictures =
         photoRecords.findByItemIdOrderByPositionAscIdAsc(id.toString()).stream()
-            .map(photo -> new InventoryViews.PhotoView(photo.id, photo.filename))
+            .map(photos::view)
             .toList();
     return InventoryViews.item(item, null, pictures);
   }
@@ -133,6 +159,7 @@ public class Ledger {
     var current = lockItem(key, sale.version());
     changed(items.completeSale(key, sale.version(), sale.actual(), sale.soldDate()));
     facts.recordSale(key, !current.status.equals("SOLD") || current.soldDate == null);
+    offline.item(key);
   }
 
   static void validate(Draft d) {
@@ -251,11 +278,12 @@ public class Ledger {
     if (cover == null || cover.isBlank()) cover = ids.isEmpty() ? null : ids.getFirst();
     require(cover == null || ids.contains(cover), "A borítókép nem ehhez a tárgyhoz tartozik.");
     if (d.status().equals("SOLD") && d.soldDate() != null) facts.recordSale(id, newSale);
-    if (executeMove) {
-      changed(items.completeMove(id, d.version() + 1));
-      facts.recordMove(id, d.location().toString(), d.destination().toString());
-    }
+    if (executeMove)
+      moves.complete(
+          new CompletedMove(id, d.location().toString(), d.destination().toString()),
+          d.version() + 1);
     items.updateCover(id, cover);
+    offline.item(id);
   }
 
   private ItemEntity lockItem(String id, long version) {
@@ -269,8 +297,7 @@ public class Ledger {
     String key = id.toString();
     if (action.equals("move")) {
       var current = lockItem(key, version);
-      changed(items.completeMove(key, version));
-      facts.recordMove(key, current.locationId, current.destinationId);
+      moves.complete(new CompletedMove(key, current.locationId, current.destinationId), version);
       return;
     }
     if (action.equals("purge")) {
@@ -282,5 +309,6 @@ public class Ledger {
       boolean trash = action.equals("trash");
       changed(items.setTrashed(key, version, trash));
     }
+    offline.item(key);
   }
 }

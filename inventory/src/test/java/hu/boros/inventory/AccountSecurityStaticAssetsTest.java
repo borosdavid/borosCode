@@ -25,6 +25,8 @@ class AccountSecurityStaticAssetsTest {
       "/photo-input-" + HASH + ".js",
       "/pwa-" + HASH + ".js",
       "/sw-" + HASH + ".js",
+      "/leltar/assets/offline-store-" + HASH + ".js",
+      "/leltar/assets/offline-inventory-" + HASH + ".js",
       "/manifest-" + HASH + ".webmanifest"
     };
     for (String path : paths) {
@@ -44,6 +46,7 @@ class AccountSecurityStaticAssetsTest {
       "/inventory-123.css",
       "/inventory-gggggggggggggggggggggggggggggggg.css",
       "/other-" + HASH + ".js",
+      "/leltar/assets/other-" + HASH + ".js",
       "/manifest-" + HASH + ".js",
       "/auth-" + HASH + ".css",
       "/inventory-" + HASH + ".css/secret",
@@ -55,6 +58,7 @@ class AccountSecurityStaticAssetsTest {
   void doesNotOpenWriteMethodsOnVersionedAssets() {
     assertFalse(allowed("POST", "/inventory-" + HASH + ".css"));
     assertFalse(allowed("PUT", "/auth-" + HASH + ".js"));
+    assertFalse(allowed("POST", "/leltar/assets/offline-inventory-" + HASH + ".js"));
     assertFalse(allowed("DELETE", "/manifest-" + HASH + ".webmanifest"));
   }
 }

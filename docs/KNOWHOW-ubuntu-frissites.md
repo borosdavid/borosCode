@@ -48,3 +48,8 @@ A parancs kiírja a telepített commitot. Ezután ellenőrizd a
   Ubuntu-példányhoz tartozik. A JAR-visszaállítás nem vonja vissza a Flyway által
   már lefuttatott adatbázis-migrációkat. Új migrációt tartalmazó kiadás előtt
   készíts adatbázis-mentést.
+
+
+A futó JAR-ok, a forráscommit, a MySQL és a Flyway állapotának ellenőrzését,
+az opcionális funkciópróbát és az izolált visszaállítást az
+[05-ös üzemeltetési leírás](ubuntu-telepites-helyreallitas-05.md) tartalmazza.

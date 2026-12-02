@@ -11,10 +11,12 @@ class Actions {
 
   private final EntityManager entities;
   private final ActionRepository actions;
+  private final InventoryChanges offline;
 
-  Actions(EntityManager entities, ActionRepository actions) {
+  Actions(EntityManager entities, ActionRepository actions, InventoryChanges offline) {
     this.entities = entities;
     this.actions = actions;
+    this.offline = offline;
   }
 
   @Transactional(readOnly = true)
@@ -38,5 +40,6 @@ class Actions {
     } else {
       Ledger.changed(actions.updateSettings(choice.id(), name, choice.active()));
     }
+    offline.catalog();
   }
 }

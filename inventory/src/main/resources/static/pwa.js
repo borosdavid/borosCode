@@ -1,16 +1,8 @@
 /* PWA lifecycle is independent of the inventory API and persistence layer. */
 'use strict';
 (() => {
-    const status = document.querySelector('#connection-status');
     const install = document.querySelector('#pwa-install');
     const note = document.querySelector('#pwa-update');
-    const connectivity = () => {
-        status.hidden = navigator.onLine;
-        status.textContent = navigator.onLine ? '' : 'Nincs hálózat. A piszkozatot hagyd nyitva, amíg újra elérhető a szerver.';
-    };
-    connectivity();
-    window.addEventListener('online', connectivity);
-    window.addEventListener('offline', connectivity);
     const supportsPwa = window.isSecureContext && 'serviceWorker' in navigator;
     const userAgent = navigator.userAgent;
     const iphoneSafari = /\biPhone\b/.test(userAgent)

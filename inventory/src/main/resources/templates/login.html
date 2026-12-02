@@ -5,8 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Bejelentkezés · Otthontár</title>
     <link rel="stylesheet" th:href="@{/inventory.css}">
+    <script defer th:src="@{/leltar/assets/offline-store.js}"></script>
 </head>
-<body class="login-page">
+<body class="login-page" th:attr="data-app-root=@{/}">
 <main class="login-layout">
     <div class="login-cover">
         <p class="login-brand">Otthontár</p>
@@ -21,7 +22,7 @@
         <h1 id="login-title">Bejelentkezés</h1>
         <p class="notice" th:if="${param.error}" role="alert">Sikertelen bejelentkezés. Ellenőrizd az adatokat. Túl sok próbálkozás után várj 15 percet.</p>
         <p class="notice" th:if="${param.logout}" role="status">Kijelentkeztél.</p>
-        <form th:action="@{/login}" method="post">
+        <form th:action="@{/login}" method="post" id="sign-in-form">
             <label>Felhasználónév<input name="username" autocomplete="username" maxlength="64" required></label>
             <label>Jelszó<input name="password" type="password" autocomplete="current-password" required></label>
             <button class="primary">Bejelentkezés</button>

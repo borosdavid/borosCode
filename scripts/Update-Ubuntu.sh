@@ -25,6 +25,13 @@ if ! flock -n 9; then
   exit 1
 fi
 
+ops="$repo/scripts/otthontar_ops.py"
+smoke_config=${OTTHONTAR_SMOKE_CONFIG:-}
+if [[ -n "$smoke_config" ]]; then
+  python3 "$ops" check-config "$smoke_config" --local
+fi
+mkdir -p -m 700 -- "$profile/releases"
+
 work=$(mktemp -d "$profile/update.XXXXXXXX")
 rollback=0
 
@@ -65,7 +72,7 @@ cleanup() {
       exit 1
     }
   fi
-  rm -f -- "$work/previous-inventory.jar" "$work/previous-imaging.jar"
+  rm -f -- "$work/previous-inventory.jar" "$work/previous-imaging.jar" "$work/source-commit"
   rmdir -- "$work"
   exit "$status"
 }
@@ -87,6 +94,9 @@ git -C "$repo" worktree add --detach "$work/source" "$commit"
 new_inventory="$work/source/inventory/target/inventory-1.0.0.jar"
 new_imaging="$work/source/imaging/target/imaging-1.0.0.jar"
 [[ -s "$new_inventory" && -s "$new_imaging" ]]
+inventory_sha=$(sha256sum -- "$new_inventory" | cut -d ' ' -f1)
+imaging_sha=$(sha256sum -- "$new_imaging" | cut -d ' ' -f1)
+printf '%s\n' "$commit" > "$work/source-commit"
 cp -p -- "$inventory_jar" "$work/previous-inventory.jar"
 cp -p -- "$imaging_jar" "$work/previous-imaging.jar"
 
@@ -96,5 +106,9 @@ mv -T -- "$new_inventory" "$inventory_jar"
 mv -T -- "$new_imaging" "$imaging_jar"
 systemctl --user start "${services[@]}"
 wait_for_health
+if [[ -n "$smoke_config" ]]; then
+  python3 "$ops" smoke "$smoke_config" --local
+fi
+mv -T -- "$work/source-commit" "$profile/releases/$inventory_sha.$imaging_sha"
 rollback=0
 printf 'Frissítés kész: origin/%s @ %s. Mindkét helyi állapotvégpont UP.\n' "$branch" "$commit"

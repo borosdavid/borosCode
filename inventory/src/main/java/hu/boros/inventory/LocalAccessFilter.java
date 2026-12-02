@@ -65,6 +65,24 @@ public class LocalAccessFilter extends OncePerRequestFilter {
     return request.getRequestURI().substring(request.getContextPath().length());
   }
 
+  static boolean localOperator(HttpServletRequest request) {
+    return loopbackAddress(request.getRemoteAddr())
+        && Set.of("localhost", "127.0.0.1", "[::1]", "::1").contains(request.getServerName())
+        && !hasForwardingHeaders(request);
+  }
+
+  private static boolean loopbackAddress(String address) {
+    return Set.of("127.0.0.1", "::1", "0:0:0:0:0:0:0:1").contains(address);
+  }
+
+  private static boolean hasForwardingHeaders(HttpServletRequest request) {
+    return Collections.list(request.getHeaderNames()).stream()
+        .anyMatch(
+            name ->
+                name.equalsIgnoreCase("Forwarded")
+                    || name.toLowerCase(java.util.Locale.ROOT).startsWith("x-forwarded-"));
+  }
+
   @Override
   protected void doFilterInternal(
       HttpServletRequest request, HttpServletResponse response, FilterChain chain)
@@ -83,16 +101,10 @@ public class LocalAccessFilter extends OncePerRequestFilter {
         || path.equals("/sw.js")) {
       response.setHeader("Cache-Control", "no-store");
     }
-    boolean forwarded =
-        Collections.list(request.getHeaderNames()).stream()
-            .anyMatch(
-                name ->
-                    name.equalsIgnoreCase("Forwarded")
-                        || name.toLowerCase(java.util.Locale.ROOT).startsWith("x-forwarded-"));
+    boolean forwarded = hasForwardingHeaders(request);
     String host = request.getServerName();
     boolean local = Set.of("localhost", "127.0.0.1", "[::1]", "::1").contains(host);
-    boolean loopback =
-        Set.of("127.0.0.1", "::1", "0:0:0:0:0:0:0:1").contains(request.getRemoteAddr());
+    boolean loopback = loopbackAddress(request.getRemoteAddr());
     String forwardedHost = request.getHeader("X-Forwarded-Host");
     boolean trustedProxy =
         publicOrigin != null
@@ -110,6 +122,10 @@ public class LocalAccessFilter extends OncePerRequestFilter {
     if ((!trustedProxy && (forwarded || !local))
         || "cross-site".equals(request.getHeader("Sec-Fetch-Site"))) {
       response.sendError(403, "Remote access is not configured. Use the local application.");
+      return;
+    }
+    if (path.equals(OperatorStatus.PATH) && !localOperator(request)) {
+      response.sendError(403);
       return;
     }
     if (trustedProxy && path.startsWith("/actuator")) {
