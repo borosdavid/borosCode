@@ -43,6 +43,16 @@ public class AccountSecurity {
     return path.equals("/api") || path.startsWith("/api/");
   }
 
+  static boolean lakberendezoNext(HttpServletRequest request) {
+    var values = request.getParameterValues("next");
+    return values != null && values.length == 1 && "lakberendezo".equals(values[0]);
+  }
+
+  static boolean lakberendezoPage(HttpServletRequest request) {
+    String path = LocalAccessFilter.applicationPath(request);
+    return path.equals("/lakberendezo") || path.equals("/lakberendezo/");
+  }
+
   static void unauthorized(HttpServletResponse response) throws IOException {
     response.setStatus(401);
     response.setContentType("application/json;charset=UTF-8");
@@ -95,13 +105,20 @@ public class AccountSecurity {
                         (request, response, authentication) -> {
                           if (Objects.toString(request.getHeader("Accept"), "")
                               .contains("application/json")) response.setStatus(204);
-                          else response.sendRedirect(request.getContextPath() + "/leltar");
+                          else
+                            response.sendRedirect(
+                                request.getContextPath()
+                                    + (lakberendezoNext(request) ? "/lakberendezo/" : "/leltar"));
                         })
                     .failureHandler(
                         (request, response, exception) -> {
                           if (Objects.toString(request.getHeader("Accept"), "")
                               .contains("application/json")) unauthorized(response);
-                          else response.sendRedirect(request.getContextPath() + "/login?error");
+                          else
+                            response.sendRedirect(
+                                request.getContextPath()
+                                    + "/login?error"
+                                    + (lakberendezoNext(request) ? "&next=lakberendezo" : ""));
                         })
                     .permitAll())
         .logout(logout -> logout.logoutSuccessUrl("/login?logout").deleteCookies("JSESSIONID"))
@@ -113,7 +130,11 @@ public class AccountSecurity {
                     .authenticationEntryPoint(
                         (request, response, exception) -> {
                           if (api(request)) unauthorized(response);
-                          else response.sendRedirect(request.getContextPath() + "/login");
+                          else
+                            response.sendRedirect(
+                                request.getContextPath()
+                                    + "/login"
+                                    + (lakberendezoPage(request) ? "?next=lakberendezo" : ""));
                         })
                     .accessDeniedHandler(
                         (request, response, exception) -> {

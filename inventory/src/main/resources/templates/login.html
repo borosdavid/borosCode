@@ -23,6 +23,7 @@
         <p class="notice" th:if="${param.error}" role="alert">Sikertelen bejelentkezés. Ellenőrizd az adatokat. Túl sok próbálkozás után várj 15 percet.</p>
         <p class="notice" th:if="${param.logout}" role="status">Kijelentkeztél.</p>
         <form th:action="@{/login}" method="post" id="sign-in-form">
+            <input th:if="${lakberendezoNext}" type="hidden" name="next" value="lakberendezo">
             <label>Felhasználónév<input name="username" autocomplete="username" maxlength="64" required></label>
             <label>Jelszó<input name="password" type="password" autocomplete="current-password" required></label>
             <button class="primary">Bejelentkezés</button>

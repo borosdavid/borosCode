@@ -1,5 +1,6 @@
 package hu.boros.inventory;
 
+import static org.hamcrest.Matchers.containsString;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
@@ -20,6 +21,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.context.WebApplicationContext;
 import org.springframework.web.servlet.config.annotation.EnableWebMvc;
+import org.springframework.web.servlet.view.InternalResourceViewResolver;
 
 @SpringJUnitWebConfig(AccountSecurityTest.TestApp.class)
 class AccountSecurityTest {
@@ -36,6 +38,11 @@ class AccountSecurityTest {
     @Bean
     AccountRepository accounts() {
       return mock(AccountRepository.class);
+    }
+
+    @Bean
+    InternalResourceViewResolver views() {
+      return new InternalResourceViewResolver("/templates/", ".html");
     }
   }
 
@@ -109,9 +116,12 @@ class AccountSecurityTest {
 
   @Test
   void protectsLakberendezoAndDisablesCachingForTheEditor() throws Exception {
-    mvc.perform(get("/lakberendezo/"))
-        .andExpect(status().isFound())
-        .andExpect(redirectedUrl("/login"));
+    for (String page : List.of("/lakberendezo", "/lakberendezo/")) {
+      mvc.perform(get(page))
+          .andExpect(status().isFound())
+          .andExpect(header().string("Cache-Control", containsString("no-store")))
+          .andExpect(redirectedUrl("/login?next=lakberendezo"));
+    }
 
     var session = login("alice");
     mvc.perform(get("/lakberendezo").session(session))
@@ -122,6 +132,55 @@ class AccountSecurityTest {
         .andExpect(header().string("Cache-Control", "no-store"))
         .andExpect(view().name("lakberendezo/index"))
         .andExpect(model().attribute("lakberendezoActive", true));
+  }
+
+  @Test
+  void lakberendezoLoginCarriesOnlyTheNamedTargetThroughFailureAndSuccess() throws Exception {
+    String context = "/otthontar";
+    mvc.perform(get(context + "/lakberendezo/").contextPath(context))
+        .andExpect(redirectedUrl(context + "/login?next=lakberendezo"));
+    mvc.perform(get(context + "/login").contextPath(context).param("next", "lakberendezo"))
+        .andExpect(view().name("login"))
+        .andExpect(model().attribute("lakberendezoNext", true));
+    mvc.perform(
+            post(context + "/login")
+                .contextPath(context)
+                .with(csrf())
+                .param("next", "lakberendezo")
+                .param("username", "alice")
+                .param("password", "wrong"))
+        .andExpect(redirectedUrl(context + "/login?error&next=lakberendezo"));
+    mvc.perform(
+            post(context + "/login")
+                .contextPath(context)
+                .with(csrf())
+                .param("next", "lakberendezo")
+                .param("username", "alice")
+                .param("password", PASSWORD))
+        .andExpect(redirectedUrl(context + "/lakberendezo/"));
+    for (String[] target :
+        List.of(
+            new String[] {"https://example.invalid/"},
+            new String[] {"/lakberendezo/"},
+            new String[] {"lakberendezo", "lakberendezo"})) {
+      mvc.perform(get("/login").param("next", target))
+          .andExpect(model().attribute("lakberendezoNext", false));
+      mvc.perform(
+              post("/login")
+                  .with(csrf())
+                  .param("next", target)
+                  .param("username", "alice")
+                  .param("password", PASSWORD))
+          .andExpect(redirectedUrl("/leltar"));
+    }
+    mvc.perform(
+            post("/login")
+                .with(csrf())
+                .param("next", "lakberendezo")
+                .param("username", "alice")
+                .param("password", PASSWORD)
+                .accept("application/json"))
+        .andExpect(status().isNoContent());
   }
 
   @Test

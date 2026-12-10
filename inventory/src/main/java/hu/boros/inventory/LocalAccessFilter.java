@@ -95,6 +95,7 @@ public class LocalAccessFilter extends OncePerRequestFilter {
     if (path.equals("/api")
         || path.startsWith("/api/")
         || path.startsWith("/leltar")
+        || AccountSecurity.lakberendezoPage(request)
         || path.startsWith("/auth/")
         || path.equals("/login")
         || path.equals("/logout")
