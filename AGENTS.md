@@ -19,7 +19,7 @@ A felhasználó 2026. november 17-i utasítása:
 **2026-11-24-i felhasználói döntés (a régi 2026-11-17-i szabály helyébe lép):** az Otthontár promptjai és roadmapjei, beleértve a `kesz/` archívumokat és indexeket, kizárólag a **privát** [`borosdavid/borosCode-knowledge/main/projects/otthontar/`](https://github.com/borosdavid/borosCode-knowledge/tree/main/projects/otthontar) repo alatt szerkesztendők. A kódrepo `prompts/` és `roadmap/` régi fájljai csak átirányítók; a `dev` és `teszt` ágon esetleg megmaradt régi másolatok nem hitelesek.
 
 - Feladatkezdéskor olvasd el a privát tudástár `AGENTS.md`, `projects/otthontar/README.md`, `projects/otthontar/prompts/00-KOZOS-UTASITASOK.md` és a kiválasztott prompt **legfrissebb main** változatát, és jegyezd fel a tudástár commitját. Ehhez a helyi/Ubuntu Codexnek külön privát GitHub-hozzáférés vagy friss klón kell. Ha nincs, kérj hozzáférést; ne használj elavult másolatot.
-- Új promptot, roadmapet és archiválást a privát tudástár `main` ágába commitolj. A részletes projektstátuszok és döntési bizonyítékok továbbra is a `borosCode/main/projekt/` mappában élnek, a közös keresztprojektes állapot pedig a privát tudástárban hivatkozik rájuk. A terv nincs automatikusan megvalósítva.
+- A promptokat, terveket, roadmapeket, döntéseket és archív változataikat a privát tudástár `main` ágára mentsd. Ez a korábbi dokumentumokra is vonatkozik. A kódhoz kötött projektstátuszok és ellenőrzési bizonyítékok a `borosCode/main/projekt/` mappában követhetők.
 - Az alkalmazásfejlesztés továbbra is a `dev` ágra kerül; a `teszt` ágra csak az ellenőrzött átadási feltételek után emelj át. Ne merge-öld a teljes privát tudástárat az alkalmazáskódba.
 - A műszaki dokumentáció, API, tesztjegyzőkönyvek és kiadási útmutatók a hozzájuk tartozó kódot követik: `dev`, majd ellenőrzött `teszt`, külön kiadáskor `main`.
 - Az `AGENTS.md` és `docs/branch-workflow.md` munkarendi szabályait minden használt ágon tartsd naprakészen, csak a szabályváltozások átvitelével. Ne használj force push-t, és a párhuzamos változásokat fésüld össze.
@@ -57,7 +57,7 @@ A központi [projektállapotot](https://github.com/borosdavid/borosCode/blob/mai
 
 Minden valóban átadott alkalmazás-tesztverzióhoz készíts kitöltött átadási lapot és változáslistát a kód mellett, majd annotált, nem átírható `teszt-ÉÉÉÉ.HH.NN.SORSZÁM` címkét a teszt ág pontos kiadási commitjára. Kövesd a main [tesztverzió-eljárását](https://github.com/borosdavid/borosCode/blob/main/projekt/TESZTVERZIOK.md). Dokumentációs változást vagy hiányzó hozzáférésű PWA-t ne címkézz átadott alkalmazásverziónak.
 
-A fontos termék-, architektúra- és munkarendi döntéseket a kódrepo main [döntési naplójában](https://github.com/borosdavid/borosCode/blob/main/projekt/DONTESI-NAPLO.md) rögzítsd indokkal, alternatívákkal és bizonyítékkal. Válaszd külön az elfogadott irányt és a még nyitott javaslatot; a régi döntés felváltásának előzménye maradjon meg. A `projekt/` központi tervei és sablonjai a promptokhoz hasonlóan csak mainben szerkesztendők.
+A fontos termék-, architektúra- és munkarendi döntéseket az [Otthontár privát döntési naplójában](https://github.com/borosdavid/borosCode-knowledge/blob/main/projects/otthontar/DONTESI-NAPLO.md), illetve a több projektet érintő kérdéseket a [közös naplóban](https://github.com/borosdavid/borosCode-knowledge/blob/main/knowledge/DONTESI_NAPLO.md) rögzítsd. Az indok, alternatívák, bizonyíték és az esetleges felváltás előzménye is kerüljön a bejegyzésbe.
 
 ## Közös, több gépen használható tudástár
 

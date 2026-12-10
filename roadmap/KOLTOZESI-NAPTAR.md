@@ -1,26 +1,9 @@
-# Költözési és eladási eseménynaptár
+# A dokumentum átköltözött a privát tudástárba
 
-**Státusz:** tervezett
-**Cél:** az Otthontárban követhető legyen, hogy melyik költözési, eladási vagy más tárgyhoz kapcsolódó esemény mikor **fog történni**, illetve mikor **történt meg**.
+**Ez csak átirányító, nem végrehajtható prompt és nem hiteles roadmap.**
 
-## Funkcióelképzelések
-- Naptárnézet (havi, heti, napi vagy lista) tervezett és lezajlott eseményekkel.
-- Tárgyhoz vagy tárgycsoporthoz kapcsolható események: költözés, szállítás, átadás, eladás, átvétel és egyéb egyedi művelet.
-- Tervezett és tényleges dátum/idő külön nyilvántartása; terv módosítása után is látható maradjon, mikor valósult meg az esemény.
-- Állapotok: tervezett, folyamatban, lezajlott, elmaradt/lemondott (végleges üzleti szabály később).
-- Szűrés eseménytípus, helyszín, tárgy és állapot alapján.
-- Kattintásból érintett tárgyak adatlapjainak megnyitása; később értesítés vagy emlékeztető vizsgálata.
-- Mobilon és asztali böngészőben is használható naptár, az offline-first elvekkel összehangolva.
+A legfrissebb tartalom: [roadmap/KOLTOZESI-NAPTAR.md](https://github.com/borosdavid/borosCode-knowledge/blob/main/projects/otthontar/roadmap/KOLTOZESI-NAPTAR.md)
 
-## Fontos adatmodellezési kérdések
-- Az esemény önálló entitás legyen stabil azonosítóval, ne pusztán az `item` aktuális állapotának dátummezője.
-- Egy esemény több tárgyhoz is tartozhat; egy tárgyhoz több esemény kapcsolódhat.
-- A tervezett és tényleges időpont **külön mező**; az eseményelőzmények/audit és módosítási konfliktusok később tisztázandók.
-- Időzónák, egész napos események és visszamenőleges rögzítés pontos szemantikája.
-- A meglévő tárgyműveletek (különösen `MOVE`, `SALE`, `completeSale`) nem sérülhetnek; a naptáresemény és a tárgy tényleges állapota között tudatos kapcsolat kell.
-- Offline létrehozás/módosítás, más eszközökkel való szinkron és ütközéskezelés.
+Az érvényes változat a **privát** `borosdavid/borosCode-knowledge` repository `main` ágán van. A Codexnek a valódi privát fájlt és annak `AGENTS.md` munkarendjét kell beolvasnia. Ha nincs hozzáférés, kérj jogosultságot; ne a régi commitot vagy ezt a hivatkozót hajtsd végre.
 
-## Későbbi döntések
-Egyedi eseménytípusok, értesítési igény, ismétlődés, külső naptárintegráció és a lezajlott események naplózásának részletei.
-
-**Ez roadmap-dokumentum, nem Codex-feladat.**
+Költözés: 2026-11-24. Az alkalmazáskód a `borosdavid/borosCode` repóban marad.

@@ -1,26 +1,9 @@
-# Asztali böngészős felület bővítése és dizájncsiszolás
+# A dokumentum átköltözött a privát tudástárba
 
-**Státusz:** távolabbi jövő
-**Prioritás:** az alapfunkciók, mobilos hozzáférés és adatbiztonság után
+**Ez csak átirányító, nem végrehajtható prompt és nem hiteles roadmap.**
 
-## Cél
-Az Otthontár asztali böngészős felületének funkcionális és vizuális továbbfejlesztése a meglévő munkafolyamatok megőrzésével.
+A legfrissebb tartalom: [roadmap/ASZTALI-FELULET.md](https://github.com/borosdavid/borosCode-knowledge/blob/main/projects/otthontar/roadmap/ASZTALI-FELULET.md)
 
-## Lehetséges irányok
-- Egységesebb vizuális arculat: színek, tipográfia, térközök, ikonok, komponensek.
-- Jobb navigáció a leltár, a költözések, az eladás, a naptár és a későbbi külön modulok között.
-- Áttekinthetőbb, nagyobb kijelzőre optimalizált tárgylista, szűrés, rendezés és keresés.
-- Részletesebb adatlapok, képgaléria, csoportos műveletek, ha valóban szükségesek.
-- Reszponzív kialakítás, billentyűzetes használat és akadálymentesség (WCAG-szempontok).
-- Következetes betöltési, mentési, hiba- és szinkronstátuszok.
+Az érvényes változat a **privát** `borosdavid/borosCode-knowledge` repository `main` ágán van. A Codexnek a valódi privát fájlt és annak `AGENTS.md` munkarendjét kell beolvasnia. Ha nincs hozzáférés, kérj jogosultságot; ne a régi commitot vagy ezt a hivatkozót hajtsd végre.
 
-## Kapcsolat a közös kezdőképernyővel
-
-A [csempés alkalmazásgyűjtő](ALKALMAZASGYUJTO-KEZDOKEPERNYO.md) weben is alapértelmezett belépési felület lesz. Ez közös web/iOS/Android termékirány; az itt tervezett asztali dizájncsiszolás ehhez igazodik, miközben az Otthontár és a többi modul saját felülete megmarad.
-
-## Korlátok
-- Nem indokolt pusztán dizájn okán lecserélni a működő Thymeleaf/JavaScript frontend teljes technológiai alapját.
-- A felület módosítása ne veszélyeztesse a meglévő adatokat és API-szerződéseket.
-- Előbb mérjük fel a tényleges felhasználói problémákat, aztán határozzuk meg a részletes specifikációt.
-
-**Ez roadmap-dokumentum, nem Codex-feladat.**
+Költözés: 2026-11-24. Az alkalmazáskód a `borosdavid/borosCode` repóban marad.

@@ -1,32 +1,9 @@
-# [Feladat rövid címe]
+# A dokumentum átköltözött a privát tudástárba
 
-> Állapot: tervezet. Ez a fájl csak külön Codex-utasításra végrehajtandó.
+**Ez csak átirányító, nem végrehajtható prompt és nem hiteles roadmap.**
 
-## Cél
-[Mi a felhasználói igény? Milyen problémát oldunk meg?]
+A legfrissebb tartalom: [prompts/SABLON.md](https://github.com/borosdavid/borosCode-knowledge/blob/main/projects/otthontar/prompts/SABLON.md)
 
-## Kiinduló helyzet
-[Hogyan működik jelenleg a funkció? Mely modulok lehetnek érintettek?]
-A Codex ellenőrizze a feltételezéseket az aktuális repositoryban.
+Az érvényes változat a **privát** `borosdavid/borosCode-knowledge` repository `main` ágán van. A Codexnek a valódi privát fájlt és annak `AGENTS.md` munkarendjét kell beolvasnia. Ha nincs hozzáférés, kérj jogosultságot; ne a régi commitot vagy ezt a hivatkozót hajtsd végre.
 
-## Elvárt működés
-- [Követelmény 1]
-- [Követelmény 2]
-
-## Technikai megkötések
-- A meglévő funkciókat, felhasználói adatokat és fotókat őrizd meg.
-- Ne törölj helyi profilt, adatbázist vagy Docker-kötetet.
-- A meglévő adatbázis-migrációkat ne módosítsd; szükség esetén hozz létre új Flyway-migrációt.
-- Kövesd a projekt meglévő architektúráját és kódstílusát.
-- Ha lényeges hiányzó döntés vagy adatvesztési kockázat merül fel, jelezd a módosítás előtt.
-
-## Elfogadási feltételek
-- [Ellenőrizhető feltétel 1]
-- [Ellenőrizhető feltétel 2]
-
-## Tesztelés
-- Futtasd a releváns automatizált teszteket és ellenőrzéseket.
-- Ha valamelyik nem futtatható, dokumentáld az okát.
-
-## Codex-utasítás
-Olvasd el ezt a feladatleírást és a projekt gyökerében található README.md-t. Először vizsgáld meg az érintett kódot, majd valósítsd meg a fentieket a lehető legkisebb, jól tesztelhető változtatással. Végül foglald össze a módosított fájlokat, a teszteredményeket és a fennmaradó kockázatokat.
+Költözés: 2026-11-24. Az alkalmazáskód a `borosdavid/borosCode` repóban marad.
