@@ -4,7 +4,7 @@
 |---|---|---|
 | dev | Folyamatban lévő és elkészült fejlesztések közös ága | Minden elvégzett fejlesztés automatikus commitjával és pushával |
 | teszt | A felhasználó által kipróbálható alkalmazáskód | Kód: csak kész scope és átadási ellenőrzések után; műszaki és tesztdokumentáció: a kóddal együtt |
-| main | Az alkalmazás kódrepo főága | Alkalmazáskód külön kiadáskor; projektállapot és kiadási döntések, valamint hivatkozók a privát promptokra/roadmapekre |
+| main | Az alkalmazás kódrepo főága | Alkalmazáskód külön kiadáskor; projektállapot, kiadási bizonyítékok és hivatkozók a privát tervezési dokumentációra |
 | borosCode-knowledge/main | **Privát központi tervezési ág** | Minden prompt-, roadmap- és közös tudástár-változáskor |
 
 A szabályokat a gyökér `AGENTS.md` is rögzíti a későbbi fejlesztési munkákhoz. A `dev` ág automatikus mentése a fejlesztő feladata, nem a munkakönyvtár minden fájlváltozását figyelő háttérfolyamat.
@@ -29,7 +29,7 @@ A korábbi `borosCode/main/prompts/` és `roadmap/` hiteles forrását felválto
 
 - Feladat előtt olvasd el a privát tudástár `AGENTS.md`, `projects/otthontar/README.md` és a konkrét prompt aktuális main változatát, továbbá az alkalmazás kódrepo `AGENTS.md` fájlját.
 - Az Ubuntu/Windows Codex önálló privát GitHub-jogosultsága vagy friss helyi klón szükséges. A régi kódrepo útvonalain lévő hivatkozó fájlokból nem szabad promptot végrehajtani.
-- A kódrepo `dev` és `teszt` ágán maradt történeti tervek nem hitelesek; ne másold vissza őket a `main` ágra. A `main` régi helyén hivatkozó fájlok vannak.
+- A régi tervezési útvonalakon hivatkozók vezetnek a privát tudástárhoz. A [történeti változatok](https://github.com/borosdavid/borosCode-knowledge/blob/main/projects/otthontar/elozmenyek/README.md) a tudástár archívumában kereshetők.
 - A tényleges alkalmazáskódot továbbra is `dev` ágra pushold; a kódhoz kötött műszaki/tesztdokumentáció vele együtt halad. A részletes feladatstátuszok a kódrepo `main/projekt/` alatt élnek; a privát tudástár hivatkozik rájuk.
 - A `dev` és `teszt` munkarendi `AGENTS.md` és `docs/branch-workflow.md` szabályait tartsd naprakészen, a munkarendi változás nem jelent félkész alkalmazáskód-összevonást.
 - Ne használj force push-t és ne módosíts párhuzamos munkát ellenőrzés nélkül.
@@ -44,4 +44,4 @@ A központi [projektállapotot](https://github.com/borosdavid/borosCode/blob/mai
 
 Minden valóban átadott alkalmazás-tesztverzióhoz készíts kitöltött átadási lapot és változáslistát a kód mellett, majd annotált, nem átírható `teszt-ÉÉÉÉ.HH.NN.SORSZÁM` címkét a teszt ág pontos kiadási commitjára. Kövesd a main [tesztverzió-eljárását](https://github.com/borosdavid/borosCode/blob/main/projekt/TESZTVERZIOK.md). Dokumentációs változást vagy hiányzó hozzáférésű PWA-t ne címkézz átadott alkalmazásverziónak.
 
-A fontos termék-, architektúra- és munkarendi döntéseket a main [döntési naplójában](https://github.com/borosdavid/borosCode/blob/main/projekt/DONTESI-NAPLO.md) rögzítsd indokkal, alternatívákkal és bizonyítékkal. Válaszd külön az elfogadott irányt és a még nyitott javaslatot; a régi döntés felváltásának előzménye maradjon meg. A `projekt/` központi tervei és sablonjai a promptokhoz hasonlóan csak mainben szerkesztendők.
+A fontos termék-, architektúra- és munkarendi döntések és a korábbi tervezési dokumentumok hiteles helye a privát tudástár `main` ága. A projekt döntéseit az [Otthontár döntési naplójában](https://github.com/borosdavid/borosCode-knowledge/blob/main/projects/otthontar/DONTESI-NAPLO.md) vezesd. Itt rögzítsd a választott irányt, a nyitott javaslatot, az indokot, az alternatívákat és a bizonyítékot.
