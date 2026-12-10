@@ -6,8 +6,8 @@ import {paint} from './board.js';
 const byId = name => document.getElementById('lakb-' + name);
 const emptyVariant = {id: '', furniture: []};
 const emptyGeometry = {nodes: [], walls: [], openings: []};
-export const problemText = ({overlap, outside}) =>
-    [overlap && 'fallal ütközik', outside && 'az alaprajzon kívül van'].filter(Boolean).join(', ');
+export const problemText = ({overlap, outside, messages = []}) =>
+    [overlap && 'fallal ütközik', outside && 'az alaprajzon kívül van', ...messages].filter(Boolean).join(', ');
 
 function previewDrawing(board, geometry, layout, warnings) {
     const points = [...geometry.nodes, ...layout.furniture.flatMap(outline)];
@@ -30,7 +30,7 @@ export function bindFileControls({context, apply, announce, makeId}) {
     const preview = byId('import-preview'), board = byId('import-board'), target = byId('import-target');
     const effect = byId('import-effect'), notes = byId('import-notes'), reviewed = byId('import-reviewed');
     const accept = byId('import-apply');
-    let candidate = null, read = 0, redraw = null;
+    let candidate = null, read = 0, redraw = null, acceptedType = null;
 
     function updateReview() {
         accept.disabled = !candidate || (candidate.uncertainties.length > 0 && !reviewed.checked);
@@ -40,11 +40,11 @@ export function bindFileControls({context, apply, announce, makeId}) {
         const type = candidate.type;
         const replace = type === 'floorPlan' && target.value === 'replace';
         byId('import-target-label').hidden = type !== 'floorPlan';
-        accept.textContent = replace ? 'Alaprajz cseréje' : type === 'furniture' ? 'Elhelyezés indítása' : 'Új projekt létrehozása';
+        accept.textContent = replace ? 'Alaprajz cseréje' : type === 'furniture' ? 'Megnyitás a Bútorszerkesztőben' : 'Új projekt létrehozása';
         effect.replaceChildren();
         if (type === 'furniture') {
             const item = {...candidate.furniture, id: 'preview', x: 0, y: 0, rotation: 0};
-            effect.append(detail('p', `${item.name} a(z) ${variant.name} változatban vár elhelyezésre.`));
+            effect.append(detail('p', `${item.name} · szerkeszthető bútorvázlat`));
             redraw = () => previewDrawing(board, emptyGeometry, {furniture: [item]}, new Map());
         } else {
             const geometry = type === 'project' ? candidate.project : candidate.geometry;
@@ -89,10 +89,13 @@ export function bindFileControls({context, apply, announce, makeId}) {
         message.dataset.error = 'false';
         updateReview();
     }
-    byId('import').addEventListener('click', () => {
+    function open(type) {
         clear();
+        acceptedType = type;
         dialog.showModal();
-    });
+    }
+    byId('import').addEventListener('click', () => open(context().mode === 'studio' ? 'furniture' : 'floorPlan'));
+    byId('project-import').addEventListener('click', () => open('project'));
     byId('import-cancel').addEventListener('click', () => dialog.close());
     dialog.addEventListener('close', () => { if (!dialog.open) clear(); });
     fileInput.addEventListener('change', async () => {
@@ -110,6 +113,11 @@ export function bindFileControls({context, apply, announce, makeId}) {
             const text = await file.text();
             if (token !== read || !dialog.open) return;
             candidate = parseDocument(text, makeId);
+            if (candidate.type !== acceptedType) throw new Error({
+                floorPlan: 'Alaprajzfájlt az Alaprajz nézetben lehet importálni.',
+                furniture: 'Bútorfájlt a Bútorszerkesztőben lehet importálni.',
+                project: 'Teljes projektfájlhoz a Projekt importálása gombot használd.',
+            }[candidate.type]);
             message.textContent = file.name;
             updatePreview();
         } catch (error) {
@@ -121,7 +129,7 @@ export function bindFileControls({context, apply, announce, makeId}) {
             message.textContent = error.message;
         }
     });
-    target.addEventListener('change', updatePreview);
+    target.addEventListener('change', () => { if (candidate) updatePreview(); });
     reviewed.addEventListener('change', updateReview);
     accept.addEventListener('click', () => {
         if (accept.disabled) return;

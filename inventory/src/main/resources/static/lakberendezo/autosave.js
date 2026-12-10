@@ -1,4 +1,5 @@
 import {length, openingFits} from './geometry.js';
+import {documentVersion} from './exchange.js';
 import {wallEnds} from './project.js';
 
 const route = 'lakberendezo/projects';
@@ -12,18 +13,23 @@ export const newId = () => {
 };
 
 function snapshot(project) {
-    const {name, nodes, walls, openings, variants} = project;
+    const {name, nodes, walls, openings, variants, fixed, fixtures, roomNames, underlay} = project;
+    const version = documentVersion('project', project);
     const byId = new Map(walls.map(wall => [wall.id, wall]));
     const marked = openings.map(({overhang, ...opening}) => {
         const fits = openingFits(opening, length(...wallEnds(project, byId.get(opening.wallId))));
         return fits ? opening : {...opening, overhang: true};
     });
-    return structuredClone({name, plan: {version: 1, nodes, walls, openings: marked, variants}});
+    const stripEmpty = layout => ({id: layout.id, name: layout.name, furniture: layout.furniture});
+    return structuredClone({name, plan: {version, nodes, walls, openings: marked,
+        variants: version === 1 ? variants.map(stripEmpty) : variants,
+        ...(version === 2 ? {fixed, fixtures, roomNames, underlay} : {})}});
 }
 
 export function projectFromServer({id, name, plan}) {
-    const {nodes, walls, openings, variants} = plan;
-    return {id, name, nodes, walls, openings: openings.map(({overhang, ...opening}) => opening), variants};
+    const {nodes, walls, openings, variants, fixed = [], fixtures = [], roomNames = [], underlay} = plan;
+    return {id, name, nodes, walls, openings: openings.map(({overhang, ...opening}) => opening), variants,
+        fixed, fixtures, roomNames, ...(underlay ? {underlay} : {})};
 }
 
 export function autosaver(auth, owner, changed) {

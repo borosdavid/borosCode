@@ -12,6 +12,7 @@ const offline = offlineFixture();
 const {checkMovePlans} = require('./move-plans.cjs');
 const {checkLakberendezo} = require('./lakberendezo.cjs');
 const {checkLakberendezoExchange} = require('./lakberendezo-exchange.cjs');
+const {checkArrangement} = require('./lakberendezo-arrangement.cjs');
 const {lakberendezoFixture, checkLakberendezoSave} = require('./lakberendezo-save.cjs');
 const lakb = lakberendezoFixture();
 const root = path.resolve(__dirname,'../inventory/src/main/resources');
@@ -674,6 +675,7 @@ async function checkBulkDownloads(browser, origin) {
         serverUnavailable = false; expiredSession = false; nextWorker = false;
         await checkLakberendezo(browser, origin + '/otthontar', lakb.clear);
         await checkLakberendezoExchange(browser, origin + '/otthontar', lakb.clear);
+        await checkArrangement(browser, origin + '/otthontar', lakb.clear);
         lakb.clear();
         await checkLakberendezoSave(browser, origin + '/otthontar', lakb, {
             expire: () => {expiredSession = true;}, change: owner => {fixtureUser = owner;},

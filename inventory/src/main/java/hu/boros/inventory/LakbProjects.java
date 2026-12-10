@@ -108,7 +108,7 @@ class LakbProjects {
         ON DUPLICATE KEY UPDATE project_id = lakb_plan.project_id
         """,
         row.id(),
-        LakbPlan.VERSION,
+        save.plan().path("version").asInt(),
         data);
     return new Project(row.id(), row.name(), row.revision(), save.plan());
   }
@@ -133,10 +133,37 @@ class LakbProjects {
         owner);
     db.update(
         "UPDATE lakb_plan SET schema_version = ?, document = ? WHERE project_id = ?",
-        LakbPlan.VERSION,
+        save.plan().path("version").asInt(),
         data,
         id);
     return new Project(id, save.name(), row.revision() + 1, save.plan());
+  }
+
+  record Template(String id, JsonNode shape) {}
+
+  List<Template> templates(String owner) {
+    return db.query(
+        "SELECT id, document FROM lakb_template WHERE owner_id = ? ORDER BY id",
+        (rs, row) -> new Template(rs.getString(1), json.readTree(rs.getString(2))),
+        owner);
+  }
+
+  Template saveTemplate(String owner, String id, JsonNode shape) {
+    String data = json.writeValueAsString(shape);
+    db.update(
+        """
+        INSERT INTO lakb_template (id, owner_id, document) VALUES (?, ?, ?)
+        ON DUPLICATE KEY UPDATE document = ?
+        """,
+        id,
+        owner,
+        data,
+        data);
+    return new Template(id, shape);
+  }
+
+  void deleteTemplate(String owner, String id) {
+    db.update("DELETE FROM lakb_template WHERE id = ? AND owner_id = ?", id, owner);
   }
 
   private Row lock(String owner, String id) {

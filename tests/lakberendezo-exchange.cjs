@@ -1,6 +1,8 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 
+const {view} = require('./lakberendezo.cjs');
+
 const loop = (points, first = 0) => points.map((from, i) => ({
     id: 'w' + (first + i), from, to: points[(i + 1) % points.length], thickness: 120,
 }));
@@ -17,7 +19,8 @@ const acceptEdits = page => page.locator('#lakb-fields').getByRole('button', {na
 const undo = page => page.getByRole('button', {name: 'Visszavonás', exact: true}).click();
 
 async function openFile(page, data) {
-    await page.getByRole('button', {name: 'JSON importálása', exact: true}).click();
+    if (data.type !== 'project') await view(page, data.type === 'furniture' ? 'Bútorszerkesztő' : 'Alaprajz');
+    await page.getByRole('button', {name: data.type === 'project' ? 'Projekt importálása' : 'JSON importálása', exact: true}).click();
     await dialog(page).locator('input[type="file"]').setInputFiles({
         name: 'minta.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(data)),
     });
@@ -31,7 +34,7 @@ async function download(page, label) {
 
 async function badFiles(page) {
     const examples = [
-        [{...floor, version: 2}, 'version'],
+        [{...floor, version: 3}, 'version'],
         [{...floor, openings: [{...floor.openings[0], wallId: 'missing'}]}, 'floorPlan.openings[0].wallId'],
         [{...floor, openings: [{...floor.openings[0], offset: 2600}]}, 'túlnyúlik'],
         [{...floor, walls: [floor.walls[0], floor.walls[0]]}, 'ismétlődő azonosító'],
@@ -42,11 +45,13 @@ async function badFiles(page) {
         await modal.getByText(error, {exact: false}).waitFor();
         assert.equal(await modal.getByRole('button', {name: 'Importálás', exact: true}).isDisabled(), true);
         await modal.getByRole('button', {name: 'Mégse', exact: true}).click();
+        await view(page, 'Alaprajz');
         assert.equal(await page.locator('#lakb-board [data-kind=wall]').count(), 4);
         assert.equal(await page.locator('#lakb-board [data-kind=opening]').count(), 2);
     }
 }
 async function replacement(page) {
+    await view(page, 'Bútorozás');
     await item(page, 'Dohányzóasztal');
     await field(page, 'Forgatás (°)').fill('27');
     await acceptEdits(page);
@@ -61,11 +66,12 @@ async function replacement(page) {
         await modal.getByRole('button', {name: approve ? 'Alaprajz cseréje' : 'Mégse', exact: true}).click();
     }
     assert.equal(await page.locator('#lakb-board [data-kind=opening]').count(), 1);
+    await view(page, 'Bútorozás');
     assert.equal(await page.locator('#lakb-board [data-placement-warning=true]').count(), 3);
     await item(page, 'Dohányzóasztal');
     assert.equal(await field(page, 'Forgatás (°)').inputValue(), '27');
     assert.equal(await field(page, 'X pozíció (cm)').inputValue(), '190');
-    await page.getByLabel('Berendezési változat').selectOption({label: 'N2'});
+    await page.locator('#lakb-variant').selectOption({label: 'N2'});
     await item(page, 'Dohányzóasztal');
     assert.equal(await field(page, 'Forgatás (°)').inputValue(), '0');
     assert.equal(await field(page, 'X pozíció (cm)').inputValue(), '220');
@@ -73,27 +79,32 @@ async function replacement(page) {
     await field(page, 'Y pozíció (cm)').fill('115');
     await field(page, 'X pozíció (cm)').fill('180');
     await acceptEdits(page);
-    assert.equal(await page.locator('#lakb-board [data-placement-warning=true]').count(), 2);
+    const tableWarning = await page.locator('#lakb-placement-warnings button').filter({hasText: 'Dohányzóasztal'}).innerText();
+    assert.match(tableWarning, /másik bútorral átfed/);
+    assert.doesNotMatch(tableWarning, /alaprajzon kívül/);
     await undo(page);
+    await view(page, 'Alaprajz');
     await undo(page);
     assert.equal(await page.locator('#lakb-board [data-kind=opening]').count(), 2);
+    await view(page, 'Bútorozás');
     await item(page, 'Dohányzóasztal');
     assert.equal(await field(page, 'Y pozíció (cm)').inputValue(), '250');
 }
 async function roundTrip(page) {
     let modal = await openFile(page, chair);
     await modal.getByText('Ellenőrizd a karfa mélységét.', {exact: false}).waitFor();
-    const place = modal.getByRole('button', {name: 'Elhelyezés indítása'});
+    const place = modal.getByRole('button', {name: 'Megnyitás a Bútorszerkesztőben'});
     assert.equal(await place.isDisabled(), true);
     await modal.getByRole('checkbox', {name: 'Ellenőriztem a jelölt forrásadatokat.'}).check();
     await place.click();
-    assert.equal(await page.locator('#lakb-board [data-kind=furniture]').count(), 3);
-    await page.getByRole('button', {name: 'Elhelyezés középre'}).click();
+    assert.equal(await page.locator('#lakb-board [data-kind=furniture]').count(), 1);
     assert.equal(await field(page, 'Szélesség (cm)').inputValue(), '80');
     await field(page, 'Szélesség (cm)').fill('85');
     await acceptEdits(page);
     const single = await download(page, 'Kijelölt bútor letöltése');
     assert.deepEqual(single.outline, [[0, 0], [850, 0], [850, 300], [319, 300], [319, 600], [0, 600]]);
+    await page.getByRole('button', {name: 'Elhelyezés a berendezésben'}).click();
+    await page.getByRole('button', {name: 'Elhelyezés középre'}).click();
 
     const original = await download(page, 'Teljes projekt letöltése');
     assert.equal(original.variants.length, 2);
@@ -103,16 +114,18 @@ async function roundTrip(page) {
     modal = await openFile(page, original);
     await modal.getByRole('button', {name: 'Új projekt létrehozása'}).click();
     assert.equal(await page.locator('#lakb-project option').count(), 2);
+    await view(page, 'Bútorozás');
     await item(page, 'Dohányzóasztal');
     assert.equal(await field(page, 'Forgatás (°)').inputValue(), '27');
     await field(page, 'Bútor neve').fill('Asztal mindkét változatban');
     await acceptEdits(page);
     await page.getByRole('button', {name: 'Minden érintett változatban'}).click();
-    await page.getByLabel('Berendezési változat').selectOption({label: 'N2'});
+    await page.locator('#lakb-variant').selectOption({label: 'N2'});
     await item(page, 'Asztal mindkét változatban');
     assert.equal(await field(page, 'X pozíció (cm)').inputValue(), '220');
     await item(page, 'Importált sarokbútor');
     assert.equal(await field(page, 'Szélesség (cm)').inputValue(), '85');
+    await view(page, 'Alaprajz');
     const exported = await download(page, 'Alaprajz letöltése');
     assert.deepEqual(exported.walls.map(w => w.to), original.floorPlan.walls.map(w => w.to));
     modal = await openFile(page, exported);
@@ -144,7 +157,10 @@ async function geometryChecks() {
     assert.equal(lookup({...data, walls: data.walls.slice(0, 1)}).size, 0);
     const valid = readDocument(floor).geometry;
     valid.openings[0].offset = 2700;
-    assert.throws(() => exportDocument('floorPlan', {...valid, name: 'Test'}), /túlnyúlik/);
+    const overhang = JSON.parse(await exportDocument('floorPlan', {...valid, name: 'Test'}).text());
+    assert.equal(overhang.version, 2);
+    assert.equal(overhang.openings[0].overhang, true);
+    assert.equal(readDocument(overhang).geometry.openings[0].offset, 2700);
 }
 async function checkLakberendezoExchange(browser, origin, reset = () => {}) {
     reset();

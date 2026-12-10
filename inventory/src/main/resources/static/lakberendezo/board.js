@@ -1,4 +1,6 @@
-import {length, lerp, normal, openingFits, outline, point, polygonDistance, wallContour, wallPieces} from './geometry.js';
+import {bounds, length, lerp, normal, openingFits, outline, point, polygonDistance, wallPieces} from './geometry.js';
+import {boxPolygon, endpoint, fixedPolygon, fixtureNames, fixturePoint, localZones, openingMotion, openingNames} from './features.js';
+import {rooms} from './placement.js';
 import {wallEnds} from './project.js';
 
 const namespace = 'http://www.w3.org/2000/svg';
@@ -6,6 +8,7 @@ const colors = {wall: '#778b80', wallSelected: '#1e6954', ink: '#24493a', openin
 const font = 'system-ui, sans-serif';
 const toPoints = points => points.map(p => [p.x, p.y].join(',')).join(' ');
 const formatter = new Intl.NumberFormat('hu-HU', {maximumFractionDigits: 1});
+const areaFormatter = new Intl.NumberFormat('hu-HU', {maximumFractionDigits: 2});
 export const cm = mm => formatter.format(mm / 10) + ' cm';
 
 function svg(name, attributes, content) {
@@ -30,7 +33,7 @@ function target(kind, id, label) {
     return node;
 }
 
-export function paint(board, project, layout, selection, view, draft = [], hover = null, warnings = new Map(), pending = null) {
+export function paint(board, project, layout, selection, view, draft = [], hover = null, warnings = new Map(), pending = null, settings = {}) {
     const {x, y, width, height, scale} = view;
     board.setAttribute('viewBox', [x, y, width, height].join(' '));
     const gridSize = 250 * Math.max(1, Math.ceil(8 * scale / 250));
@@ -42,7 +45,15 @@ export function paint(board, project, layout, selection, view, draft = [], hover
     defs.append(pattern);
     const fragment = document.createDocumentFragment();
     fragment.append(defs, svg('rect', {x, y, width, height, fill: `url(#${gridId})`}));
-    const selected = (kind, id) => selection?.kind === kind && selection.id === id;
+    const {mode, group = new Set(), showFurniture = true, reference, roomList = rooms(project), trial, changed = new Set(),
+        roomLabels = true, zoneLabels = true} = settings;
+    if (project.underlay) {
+        const {x, y, width, depth, image, opacity} = project.underlay;
+        const underlay = svg('image', {x, y, width, height: depth, href: image, opacity, preserveAspectRatio: 'none',
+            'pointer-events': 'none'});
+        fragment.append(underlay);
+    }
+    const selected = (kind, id) => (selection?.kind === kind && selection.id === id) || (kind === 'furniture' && group.has(id));
     const picked = selection?.kind === 'furniture' ? layout.furniture.find(f => f.id === selection.id) : null;
     const pickedOutline = picked ? outline(picked) : null;
     const measurements = [];
@@ -52,7 +63,7 @@ export function paint(board, project, layout, selection, view, draft = [], hover
         const size = length(a, b), openings = project.openings.filter(o => o.wallId === wall.id);
         const pieces = wallPieces(a, b, wall.thickness, openings);
         const group = target('wall', wall.id, 'Fal ' + (index + 1));
-        const active = selected('wall', wall.id);
+        const active = selected('wall', wall.id) || reference === wall.id;
         for (const contour of pieces) {
             group.append(svg('polygon', {points: toPoints(contour), fill: active ? colors.wallSelected : colors.wall}));
             if (pickedOutline) measurements.push({kind: 'wall', target: wall.id, ...polygonDistance(pickedOutline, contour)});
@@ -62,15 +73,14 @@ export function paint(board, project, layout, selection, view, draft = [], hover
             const n = normal(a, b), middle = lerp(a, b, .5);
             group.append(text(point(middle.x + n.x * (wall.thickness + 14 * scale),
                 middle.y + n.y * (wall.thickness + 14 * scale)), scale, cm(size), {fill: colors.ink}));
-            for (const endpoint of [a, b]) group.append(svg('circle', {
-                cx: endpoint.x, cy: endpoint.y, r: 5 * scale, fill: '#fbfcf9',
+            for (const endpoint of mode === 'furnish' ? [] : [a, b]) group.append(svg('circle', {
+                cx: endpoint.x, cy: endpoint.y, 'data-node': endpoint.id, r: 5 * scale, fill: '#fbfcf9',
                 stroke: colors.wallSelected, 'stroke-width': 2 * scale,
             }));
         }
         fragment.append(group);
-        const n = normal(a, b);
         for (const opening of openings) {
-            const label = opening.type === 'door' ? 'Ajtó' : 'Ablak';
+            const label = openingNames[opening.type];
             const openingGroup = target('opening', opening.id, label);
             const first = lerp(a, b, opening.offset / size), last = lerp(a, b, (opening.offset + opening.width) / size);
             const valid = openingFits(opening, size);
@@ -78,31 +88,106 @@ export function paint(board, project, layout, selection, view, draft = [], hover
             openingGroup.append(line(first, last, {stroke: 'transparent', 'stroke-width': 26 * scale}),
                 line(first, last, {stroke: ink, 'stroke-width': (selected('opening', opening.id) ? 5 : 3) * scale,
                     'stroke-dasharray': valid && opening.type === 'window' ? '' : [5 * scale, 4 * scale].join(' ')}));
-            if (valid && opening.type === 'door') {
-                const end = point(first.x + n.x * opening.width * opening.swing, first.y + n.y * opening.width * opening.swing);
-                openingGroup.append(line(first, end, {stroke: ink, 'stroke-width': 2 * scale}),
-                    svg('path', {d: ['M', last.x, last.y, 'A', opening.width, opening.width, 0, 0,
-                        opening.swing > 0 ? 1 : 0, end.x, end.y].join(' '), fill: 'none', stroke: ink, 'stroke-width': scale}));
+            const motion = openingMotion(opening, a, b);
+            if (motion.length) {
+                openingGroup.append(svg('polygon', {points: toPoints(motion), fill: ink,
+                    'fill-opacity': mode === 'furnish' ? .14 : .06, stroke: ink, 'stroke-width': scale,
+                    'pointer-events': 'none', 'data-door-motion': opening.id}));
+                if (opening.type === 'door') openingGroup.append(line(motion[0], motion.at(-1), {
+                    stroke: ink, 'stroke-width': 2 * scale, 'pointer-events': 'none'}),
+                svg('circle', {cx: motion[0].x, cy: motion[0].y, r: 3 * scale, fill: ink}));
             }
             if (!valid) openingGroup.append(text(last, scale, '!', {fill: colors.alert, 'font-weight': 700}));
             fragment.append(openingGroup);
         }
     });
-    for (const item of layout.furniture) {
+    for (const item of project.fixed ?? []) {
+        const contour = fixedPolygon(item), group = target('fixed', item.id, item.name);
+        group.append(svg('polygon', {points: toPoints(contour), fill: '#d8c6a9',
+            stroke: selected('fixed', item.id) ? colors.wallSelected : '#886b41', 'stroke-width': 2 * scale}),
+        text(point(item.x + item.width / 2, item.y + item.depth / 2), scale, item.name,
+            {'pointer-events': 'none', fill: colors.ink}));
+        if (pickedOutline) measurements.push({kind: 'wall', target: item.id, ...polygonDistance(pickedOutline, contour)});
+        fragment.append(group);
+    }
+    for (const strip of layout.strips ?? []) {
+        const group = target('strip', strip.id, strip.name);
+        group.append(svg('polygon', {points: toPoints(boxPolygon(strip)), fill: '#f6c95d', 'fill-opacity': .28,
+            stroke: '#9b6b0d', 'stroke-width': scale, 'stroke-dasharray': [6 * scale, 4 * scale].join(' ')}));
+        fragment.append(group);
+    }
+    for (const {area, anchor, label} of roomLabels ? roomList : []) {
+        const group = target('room', label?.id ?? '', label?.name ?? 'Helyiség');
+        const shown = area === null ? 'Terület nem számítható' : areaFormatter.format(area) + ' m²';
+        group.append(text(anchor, scale, label ? label.name + ' · ' + shown : shown, {
+            fill: '#455d50', stroke: '#fbfcf9', 'stroke-width': 3 * scale, 'paint-order': 'stroke', 'data-room-area': area ?? '',
+        }));
+        fragment.append(group);
+    }
+    for (const item of showFurniture ? layout.furniture : []) {
         const contour = outline(item);
-        const active = picked?.id === item.id;
+        const active = selected('furniture', item.id);
         const isOther = pickedOutline && !active;
         const pair = isOther ? polygonDistance(pickedOutline, contour) : null;
         if (pair) measurements.push({kind: 'furniture', target: item.id, ...pair});
         const group = target('furniture', item.id, item.name);
         const flagged = warnings.has(item.id);
         if (flagged) group.dataset.placementWarning = 'true';
-        group.append(svg('polygon', {points: toPoints(contour), fill: active ? '#bce6cf' : '#e0eddf',
+        if (mode === 'floor') {
+            group.setAttribute('opacity', '.36');
+            group.setAttribute('pointer-events', 'none');
+        }
+        if (zoneLabels && mode !== 'floor') for (const zone of localZones(item)) {
+            group.append(svg('polygon', {points: toPoints(zone.polygon), fill: '#65a4bf', 'fill-opacity': .12,
+                stroke: '#2d728c', 'stroke-width': scale, 'stroke-dasharray': [5 * scale, 4 * scale].join(' '),
+                'pointer-events': 'none', 'data-clearance': zone.name}));
+        }
+        group.append(svg('polygon', {points: toPoints(contour), fill: changed.has(item.id) ? '#ffe4a1' : active ? '#bce6cf' : '#e0eddf',
             stroke: pair?.overlap || flagged ? colors.alert : active ? colors.wallSelected : '#5c7e69',
             'stroke-width': (active ? 2.5 : 1.5) * scale, 'data-furniture-outline': item.id}));
         const center = lerp(contour[0], contour[Math.floor(contour.length / 2)], .5);
-        group.append(text(center, scale, item.name, {'pointer-events': 'none', fill: colors.ink}));
+        group.append(text(center, scale, item.name + (item.locked ? ' · rögzítve' : ''), {'pointer-events': 'none', fill: colors.ink}));
+        if (mode === 'studio') {
+            const {min, max, width, height} = bounds(contour);
+            const offset = 16 * scale;
+            const top = point((min.x + max.x) / 2, min.y - offset);
+            const side = point(min.x - 26 * scale, (min.y + max.y) / 2);
+            const front = point((min.x + max.x) / 2, max.y + offset);
+            group.append(text(top, scale, cm(width), {fill: colors.ink}),
+                text(side, scale, cm(height), {fill: colors.ink}),
+                text(front, scale, 'Elöl', {fill: colors.opening}),
+                line(point(min.x, max.y), point(max.x, max.y), {stroke: colors.opening, 'stroke-width': 2 * scale}));
+        }
         fragment.append(group);
+    }
+    for (const fixture of project.fixtures ?? []) {
+        const p = fixturePoint(project, fixture);
+        if (!p) continue;
+        const group = target('fixture', fixture.id, fixtureNames[fixture.type]);
+        group.append(svg('circle', {cx: p.x, cy: p.y, r: (selected('fixture', fixture.id) ? 10 : 8) * scale,
+            fill: '#fbfcf9', stroke: selected('fixture', fixture.id) ? colors.wallSelected : colors.opening, 'stroke-width': 2 * scale}),
+        text(p, scale, fixture.type === 'outlet' ? 'D' : 'K', {fill: colors.ink, 'pointer-events': 'none'}));
+        fragment.append(group);
+    }
+    for (const measure of layout.measures ?? []) {
+        if (measure.hidden) continue;
+        const a = endpoint(project, layout, measure.a), b = endpoint(project, layout, measure.b);
+        const missing = a.missing || b.missing, group = target('measure', measure.id, 'Mérővonal');
+        const active = selected('measure', measure.id);
+        group.append(line(a, b, {stroke: 'transparent', 'stroke-width': 22 * scale}),
+            line(a, b, {stroke: missing ? colors.alert : colors.opening, 'stroke-width': (active ? 3 : 1.5) * scale,
+                'stroke-dasharray': missing ? [6 * scale, 4 * scale].join(' ') : '', 'data-measure-line': measure.id}),
+            text(lerp(a, b, .5), scale, cm(length(a, b)) + (missing ? ' · hiányzó elem' : ''), {
+                fill: missing ? colors.alert : colors.ink, stroke: '#fbfcf9', 'stroke-width': 4 * scale, 'paint-order': 'stroke',
+            }));
+        fragment.append(group);
+    }
+    if (trial) {
+        const {a, b, accepted, label} = trial;
+        fragment.append(line(a, b, {stroke: accepted ? colors.opening : colors.alert, 'stroke-width': 5 * scale,
+            'stroke-opacity': .68, 'pointer-events': 'none', 'data-opening-trial': accepted}),
+        text(lerp(a, b, .5), scale, label, {fill: accepted ? colors.ink : colors.alert, stroke: '#fbfcf9',
+            'stroke-width': 4 * scale, 'paint-order': 'stroke', 'pointer-events': 'none'}));
     }
     if (pending) fragment.append(svg('polygon', {points: toPoints(outline(pending)), fill: '#bce6cf',
         'fill-opacity': .6, stroke: colors.wallSelected, 'stroke-width': 2 * scale,

@@ -70,6 +70,33 @@ class LakbProjectWeb {
     return projects.update(owner, key, save(body, revision));
   }
 
+  @GetMapping("/templates")
+  List<LakbProjects.Template> templates(
+      @AuthenticationPrincipal AccountSecurity.LoginUser user, HttpServletRequest request) {
+    return projects.templates(owner(user, request));
+  }
+
+  @PutMapping(path = "/templates/{id}", consumes = MediaType.APPLICATION_JSON_VALUE)
+  LakbProjects.Template saveTemplate(
+      @AuthenticationPrincipal AccountSecurity.LoginUser user,
+      @PathVariable String id,
+      HttpServletRequest request)
+      throws IOException {
+    var owner = owner(user, request);
+    var shape = read(request);
+    LakbPlanDetails.template(shape);
+    return projects.saveTemplate(owner, projectId(id), shape);
+  }
+
+  @DeleteMapping("/templates/{id}")
+  @ResponseStatus(NO_CONTENT)
+  void deleteTemplate(
+      @AuthenticationPrincipal AccountSecurity.LoginUser user,
+      @PathVariable String id,
+      HttpServletRequest request) {
+    projects.deleteTemplate(owner(user, request), projectId(id));
+  }
+
   private JsonNode read(HttpServletRequest request) throws IOException {
     var bytes = request.getInputStream().readNBytes(LakbPlan.MAX_BYTES + 1);
     if (bytes.length > LakbPlan.MAX_BYTES)

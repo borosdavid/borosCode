@@ -5,7 +5,7 @@ import java.util.regex.Pattern;
 import tools.jackson.databind.JsonNode;
 
 final class LakbPlan {
-  static final int VERSION = 1;
+  static final int VERSION = 2;
   static final int MAX_BYTES = 1024 * 1024;
   private static final long LIMIT = 1_000_000;
   private static final Pattern IDENTIFIER = Pattern.compile("[A-Za-z0-9_-]{1,80}");
@@ -15,8 +15,21 @@ final class LakbPlan {
   record Point(long x, long y) {}
 
   static void check(JsonNode plan) {
-    object(plan, "plan", "version", "nodes", "walls", "openings", "variants");
-    integer(plan.path("version"), VERSION, VERSION, "plan.version");
+    boolean extended = integer(plan.path("version"), 1, VERSION, "plan.version") == 2;
+    if (extended) {
+      object(
+          plan,
+          "plan",
+          "version",
+          "nodes",
+          "walls",
+          "openings",
+          "variants",
+          "fixed",
+          "fixtures",
+          "roomNames",
+          "underlay");
+    } else object(plan, "plan", "version", "nodes", "walls", "openings", "variants");
     var nodes = new HashMap<String, Point>();
     var nodeIds = new HashSet<String>();
     for (var node : list(plan, "nodes", 0, 600)) {
@@ -35,9 +48,27 @@ final class LakbPlan {
       integer(wall.path("thickness"), 1, 5000, "walls." + id + ".thickness");
       lengths.put(id, Math.hypot(b.x - a.x, b.y - a.y));
     }
+    if (extended) LakbPlanDetails.floor(plan, wallIds);
     var openingIds = new HashSet<String>();
     for (var opening : list(plan, "openings", 0, 600)) {
-      object(opening, "openings", "id", "wallId", "type", "width", "offset", "swing", "overhang");
+      if (extended)
+        object(
+            opening,
+            "openings",
+            "id",
+            "wallId",
+            "type",
+            "width",
+            "offset",
+            "swing",
+            "overhang",
+            "hinge",
+            "angle",
+            "base",
+            "motionSide",
+            "travel");
+      else
+        object(opening, "openings", "id", "wallId", "type", "width", "offset", "swing", "overhang");
       var id = unique(opening, openingIds, "openings");
       var field = "openings." + id;
       var length = lengths.get(id(opening.path("wallId"), field + ".wallId"));
@@ -46,13 +77,16 @@ final class LakbPlan {
       long offset = integer(opening.path("offset"), 0, 3 * LIMIT, field + ".offset");
       var type = opening.path("type").asText("");
       require(
-          type.equals("door") || type.equals("window"),
+          type.equals("door")
+              || type.equals("window")
+              || (extended && Set.of("passage", "sliding", "folding").contains(type)),
           field + ".type",
           "Ajtó vagy ablak szükséges.");
       if (type.equals("door")) {
         long swing = integer(opening.path("swing"), -1, 1, field + ".swing");
         require(swing != 0, field + ".swing", "Az irány -1 vagy 1.");
       } else require(!opening.has("swing"), field + ".swing", "Ablakhoz nem tartozik nyitásirány.");
+      if (extended) LakbPlanDetails.opening(opening, type, field);
       boolean overhang = length + 1e-7 < offset + width;
       var flag = opening.path("overhang");
       require(
@@ -63,13 +97,34 @@ final class LakbPlan {
     var variantIds = new HashSet<String>();
     int items = 0, vertices = 0;
     for (var variant : list(plan, "variants", 1, 30)) {
-      object(variant, "variants", "id", "name", "furniture");
+      if (extended) {
+        object(variant, "variants", "id", "name", "furniture", "strips", "measures");
+        LakbPlanDetails.layout(variant);
+      } else object(variant, "variants", "id", "name", "furniture");
       var field = "variants." + unique(variant, variantIds, "variants");
       name(variant.path("name"), field + ".name");
       var furnitureIds = new HashSet<String>();
       for (var item : list(variant, "furniture", 0, 200)) {
-        object(item, field + ".furniture", "id", "name", "points", "x", "y", "rotation");
+        if (extended)
+          object(
+              item,
+              field + ".furniture",
+              "id",
+              "name",
+              "points",
+              "x",
+              "y",
+              "rotation",
+              "height",
+              "zones",
+              "note",
+              "url",
+              "flipX",
+              "flipY",
+              "locked");
+        else object(item, field + ".furniture", "id", "name", "points", "x", "y", "rotation");
         var key = field + ".furniture." + unique(item, furnitureIds, field + ".furniture");
+        if (extended) LakbPlanDetails.furniture(item, key, true);
         name(item.path("name"), key + ".name");
         point(item, -LIMIT, key);
         var rotation = item.path("rotation");
@@ -116,7 +171,7 @@ final class LakbPlan {
     return value.asLong();
   }
 
-  private static JsonNode list(JsonNode node, String key, int min, int max) {
+  static JsonNode list(JsonNode node, String key, int min, int max) {
     var value = node.path(key);
     require(
         value.isArray() && value.size() >= min && value.size() <= max,
@@ -125,13 +180,13 @@ final class LakbPlan {
     return value;
   }
 
-  private static String unique(JsonNode object, Set<String> used, String field) {
+  static String unique(JsonNode object, Set<String> used, String field) {
     var id = id(object.path("id"), field + ".id");
     require(used.add(id), field + "." + id, "Ismétlődő azonosító.");
     return id;
   }
 
-  private static String id(JsonNode value, String field) {
+  static String id(JsonNode value, String field) {
     require(
         value.isString() && IDENTIFIER.matcher(value.asText()).matches(),
         field,
@@ -139,13 +194,13 @@ final class LakbPlan {
     return value.asText();
   }
 
-  private static Point point(JsonNode node, long min, String field) {
+  static Point point(JsonNode node, long min, String field) {
     return new Point(
         integer(node.path("x"), min, LIMIT, field + ".x"),
         integer(node.path("y"), min, LIMIT, field + ".y"));
   }
 
-  private static boolean simple(List<Point> points) {
+  static boolean simple(List<Point> points) {
     long area = 0;
     int n = points.size();
     for (int i = 0; i < n; i++) {

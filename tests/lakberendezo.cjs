@@ -25,10 +25,12 @@ async function labelDialog(page, title, name) {
     await dialog.getByRole('button', {name: 'Létrehozás'}).click();
     await dialog.waitFor({state: 'hidden'});
 }
+const view = (page, name) => page.getByRole('navigation', {name: 'Szerkesztőnézetek'}).getByRole('button', {name, exact: true}).click();
 const value = (page, name) => selectedField(page, name).inputValue();
 
 async function sharedFurnitureScope(page) {
-    const layout = page.getByLabel('Berendezési változat');
+    await view(page, 'Bútorozás');
+    const layout = page.locator('#lakb-variant');
     await page.getByRole('link', {name: 'Lakberendező', exact: true}).waitFor();
     await chooseItem(page, 'Dohányzóasztal');
     assert.equal(await value(page, 'X pozíció (cm)'), '190');
@@ -80,6 +82,7 @@ async function sharedFurnitureScope(page) {
     assert.equal(await value(page, 'X pozíció (cm)'), '220');
 }
 async function wallsAndFurniture(page) {
+    await view(page, 'Alaprajz');
     await chooseItem(page, 'Fal 1');
     await selectedField(page, 'Végpont X (cm)').fill('220');
     await apply(page);
@@ -102,27 +105,32 @@ async function wallsAndFurniture(page) {
     assert.equal(await page.locator('#lakb-board [data-kind=wall]').count(), 2);
     await chooseItem(page, 'Fal 2');
     assert.equal(await value(page, 'Kezdő X (cm)'), '300');
-    await page.getByRole('button', {name: 'Ajtó hozzáadása'}).click();
+    await page.getByRole('button', {name: 'Ajtó hozzáadása', exact: true}).click();
     await selectedField(page, 'Eltolás a fal elejétől (cm)').fill('30');
     await apply(page);
     assert.equal(await page.locator('#lakb-board [data-kind=opening]').count(), 1);
 
-    await page.getByRole('button', {name: 'Téglalapbútor'}).click();
+    await view(page, 'Bútorszerkesztő');
     for (const [label, entry] of Object.entries({
         'Bútor neve': 'Próbaszék', 'Szélesség (cm)': '40', 'Mélység (cm)': '50',
-        'X pozíció (cm)': '40', 'Y pozíció (cm)': '85',
     })) await selectedField(page, label).fill(entry);
-    await page.getByRole('button', {name: 'Bútor hozzáadása', exact: true}).click();
+    await page.getByRole('button', {name: 'Elhelyezés a berendezésben'}).click();
+    await page.getByRole('button', {name: 'Elhelyezés középre'}).click();
+    await selectedField(page, 'X pozíció (cm)').fill('40');
+    await selectedField(page, 'Y pozíció (cm)').fill('85');
+    await apply(page);
     const wallDistance = page.locator('#lakb-board [data-measure="wall"]');
     assert.equal(await wallDistance.getAttribute('data-mm'), '750');
     await selectedField(page, 'Forgatás (°)').fill('180');
     await apply(page);
     assert.equal(await wallDistance.getAttribute('data-mm'), '750');
+    await page.locator('#lakb-board').scrollIntoViewIfNeeded();
     await moveTo(page, 600, 1100);
     await page.mouse.down();
     await moveTo(page, 600, 1000);
     await page.mouse.up();
-    assert.ok(Math.abs(Number(await wallDistance.getAttribute('data-mm')) - 650) <= 12);
+    const afterDrag = Number(await wallDistance.getAttribute('data-mm'));
+    assert.ok(Math.abs(afterDrag - 650) <= 12, 'wall distance after drag: ' + afterDrag);
     const movedDistance = await wallDistance.getAttribute('data-mm');
     const beforeZoom = await page.locator('#lakb-board').getAttribute('viewBox');
     await page.getByRole('button', {name: 'Nagyítás', exact: true}).click();
@@ -136,14 +144,16 @@ async function wallsAndFurniture(page) {
     assert.equal(await page.locator('#lakb-board [data-overlap=true]').count(), 1);
 
     await page.getByRole('button', {name: 'Illesztés'}).click();
+    await view(page, 'Bútorszerkesztő');
     await page.getByRole('button', {name: 'Bútor rajzolása'}).click();
-    for (const [x, y] of [[1200, 600], [2200, 600], [2200, 1100], [1700, 1100], [1700, 1700], [1200, 1700]]) {
+    for (const [x, y] of [[200, 200], [1000, 200], [1000, 400], [500, 400], [500, 600], [200, 600]]) {
         await tapPlan(page, x, y);
     }
     await page.getByRole('button', {name: 'Kontúr lezárása'}).click();
     await selectedField(page, 'Bútor neve').fill('Rajzolt sarokbútor');
-    await page.getByRole('button', {name: 'Bútor hozzáadása', exact: true}).click();
-    assert.equal(await page.getByLabel('Kijelölt elem').locator('option:checked').innerText(), 'Rajzolt sarokbútor');
+    await page.getByRole('button', {name: 'Elhelyezés a berendezésben'}).click();
+    await page.getByRole('button', {name: 'Elhelyezés középre'}).click();
+    assert.equal(await page.locator('#lakb-object option:checked').innerText(), 'Rajzolt sarokbútor');
     await selectedField(page, 'Forgatás (°)').fill('35');
     await apply(page);
     assert.equal(await value(page, 'Forgatás (°)'), '35');
@@ -158,6 +168,7 @@ async function mobile(browser, origin) {
         page.on('pageerror', error => errors.push(error.message));
         await page.goto(origin + '/lakberendezo/');
         await page.getByRole('heading', {name: 'Lakberendező'}).waitFor();
+        await view(page, 'Bútorozás');
         await page.locator('#lakb-board').scrollIntoViewIfNeeded();
         await tapPlan(page, 2600, 2750, true);
         assert.equal(await value(page, 'X pozíció (cm)'), '190');
@@ -180,6 +191,7 @@ async function mobile(browser, origin) {
         await cdp.send('Input.dispatchTouchEvent', {type: 'touchEnd', touchPoints: []});
         assert.notEqual(await page.locator('#lakb-board').getAttribute('viewBox'), viewport);
         await page.getByRole('button', {name: 'Vászonmozgatás'}).click();
+        await page.locator('#lakb-board').scrollIntoViewIfNeeded();
         const afterZoom = await page.locator('#lakb-board').getAttribute('viewBox');
         const panStart = await coordinates(page, 2150, 1750);
         await cdp.send('Input.dispatchTouchEvent', {type: 'touchStart', touchPoints: [{...panStart, id: 1}]});
@@ -223,4 +235,4 @@ async function checkLakberendezo(browser, origin, reset = () => {}) {
     await mobile(browser, origin);
     console.log('OK: Lakberendező geometry, variant isolation, scoped edits, undo, wall junctions and mobile gestures.');
 }
-module.exports = {checkLakberendezo};
+module.exports = {checkLakberendezo, view, coordinates, tapPlan, labelDialog};

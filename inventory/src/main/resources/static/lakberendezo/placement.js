@@ -1,4 +1,4 @@
-import {bounds, lerp, outline, polygonDistance, simplePolygon, wallPieces} from './geometry.js';
+import {bounds, lerp, normal, point, outline, polygonDistance, simplePolygon, wallPieces} from './geometry.js';
 
 const epsilon = 1e-6;
 const cross = (a, b) => a.x * b.y - a.y * b.x;
@@ -123,4 +123,39 @@ export function placementWarnings(geometry, variants) {
         }
         return [variant.id, problems];
     }));
+}
+
+
+export function rooms(project) {
+    const nodes = new Map(project.nodes.map(n => [n.id, n]));
+    const directed = new Map(project.walls.flatMap(w => [[w.start + '|' + w.end, w], [w.end + '|' + w.start, w]]));
+    const named = new Set();
+    const results = boundedFaces(project, nodes).map(face => {
+        const offsets = face.edges.map(([a, b]) => {
+            const n = normal(a, b), half = directed.get(key(a, b)).thickness / 2;
+            return [point(a.x + n.x * half, a.y + n.y * half), point(b.x + n.x * half, b.y + n.y * half)];
+        });
+        const polygon = offsets.map(([a, b], index) => {
+            const [c, d] = offsets[(index + offsets.length - 1) % offsets.length];
+            const ab = difference(b, a), cd = difference(d, c), determinant = cross(ab, cd);
+            if (Math.abs(determinant) < epsilon) return a;
+            const t = cross(difference(c, a), cd) / determinant;
+            return lerp(a, b, t);
+        });
+        const area = segments(polygon).reduce((sum, [a, b]) => sum + cross(a, b), 0) / 2;
+        const valid = area > epsilon && simplePolygon(polygon) && polygon.every(p => inside(p, face));
+        const first = polygon[0], center = lerp(first, polygon[1], .5), inward = normal(first, polygon[1]);
+        const middle = lerp(face.box.min, face.box.max, .5);
+        const label = (project.roomNames ?? []).find(item => !named.has(item.id) && inside(item, face));
+        if (label) named.add(label.id);
+        const anchor = label ?? (inside(middle, face) ? middle : point(center.x + inward.x * 100, center.y + inward.y * 100));
+        return {area: valid ? area / 1e6 : null, anchor, label, face};
+    });
+    for (const label of project.roomNames ?? []) if (!named.has(label.id)) results.push({label, anchor: label, area: null});
+    return results;
+}
+
+
+export function roomAt(project, location) {
+    return rooms(project).find(room => room.face && inside(location, room.face));
 }

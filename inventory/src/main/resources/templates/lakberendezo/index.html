@@ -29,27 +29,47 @@
         <label>Berendezési változat <select id="lakb-variant"></select></label>
         <button id="lakb-new-variant" type="button">Változat másolása</button>
     </section>
-    <div class="lakb-files" role="group" aria-label="JSON-fájlok">
+    <nav class="lakb-toolbar lakb-views" aria-label="Szerkesztőnézetek">
+        <button data-view="floor" type="button" aria-pressed="true">Alaprajz</button>
+        <button data-view="furnish" type="button" aria-pressed="false">Bútorozás</button>
+        <button data-view="studio" type="button" aria-pressed="false">Bútorszerkesztő</button>
+    </nav>
+    <div class="lakb-files" role="group" aria-label="Tervfájlok">
         <button id="lakb-import" type="button">JSON importálása</button>
+        <button id="lakb-project-import" type="button">Projekt importálása</button>
         <button data-export="floorPlan" type="button">Alaprajz letöltése</button>
         <button data-export="furniture" type="button" disabled>Kijelölt bútor letöltése</button>
         <button data-export="project" type="button">Teljes projekt letöltése</button>
+        <button id="lakb-pdf" type="button" data-views="floor furnish">Méretarányos PDF</button>
     </div>
     <div class="lakb-grid">
         <section class="lakb-panel lakb-drawing" aria-label="Alaprajz szerkesztése">
             <div class="lakb-toolbar" role="group" aria-label="Rajzeszközök">
                 <button type="button" data-tool="select" aria-pressed="true">Kijelölés</button>
                 <button type="button" data-tool="pan" aria-pressed="false">Vászonmozgatás</button>
-                <button type="button" data-tool="wall" aria-pressed="false">Fal rajzolása</button>
-                <button type="button" data-tool="polygon" aria-pressed="false">Bútor rajzolása</button>
+                <button type="button" data-tool="wall" data-views="floor" aria-pressed="false">Fal rajzolása</button>
+                <button type="button" data-tool="polygon" data-views="studio" aria-pressed="false">Bútor rajzolása</button>
+                <button data-tool="zone" data-views="studio" type="button" aria-pressed="false">Zóna kijelölése</button>
+                <button data-tool="measure" data-views="furnish" type="button" aria-pressed="false">Mérővonal</button>
+                <button data-tool="strip" data-views="furnish" type="button" aria-pressed="false">Szabad sáv kijelölése</button>
+                <button data-tool="room" data-views="floor" type="button" aria-pressed="false">Helyiség elnevezése</button>
                 <button id="lakb-finish" type="button" hidden>Kontúr lezárása</button>
                 <button id="lakb-place-center" type="button" hidden>Elhelyezés középre</button>
                 <button id="lakb-cancel-draft" type="button" hidden>Mégse</button>
                 <button id="lakb-undo" type="button" disabled>Visszavonás</button>
             </div>
+            <div class="lakb-options">
+                <label data-views="floor"><input id="lakb-show-furniture" type="checkbox" checked> Bútorok mutatása</label>
+                <label data-views="furnish"><input id="lakb-snap" type="checkbox" checked> Illesztés falhoz és bútorhoz</label>
+                <label data-views="furnish"><input id="lakb-multi" type="checkbox"> Több bútor kijelölése</label>
+                <label data-views="furnish">Összehasonlítás <select id="lakb-compare"></select></label>
+                <button id="lakb-toggle-comparison" type="button" hidden>Másik változat mutatása</button>
+            </div>
             <p id="lakb-instruction">Jelölj ki egy falat, nyílászárót vagy bútort.</p>
-            <div class="lakb-board">
-                <svg id="lakb-board" role="group" aria-label="Méretarányos alaprajz"
+            <div id="lakb-boards" class="lakb-boards">
+            <div class="lakb-board" id="lakb-primary-pane">
+                <span id="lakb-main-caption" class="lakb-board-caption" hidden></span>
+                <svg id="lakb-board" tabindex="0" role="group" aria-label="Méretarányos alaprajz"
                     preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg"></svg>
                 <div class="lakb-zoom" role="group" aria-label="Nagyítás">
                     <button id="lakb-zoom-out" type="button" aria-label="Kicsinyítés">−</button>
@@ -57,16 +77,27 @@
                     <button id="lakb-zoom-in" type="button" aria-label="Nagyítás">+</button>
                 </div>
             </div>
+            <div id="lakb-compare-pane" class="lakb-board" hidden>
+                <span id="lakb-compare-caption" class="lakb-board-caption"></span>
+                <svg id="lakb-compare-board" role="img" aria-label="Másik berendezési változat" preserveAspectRatio="xMidYMid meet"></svg>
+            </div>
+            </div>
+            <p id="lakb-room-status" class="lakb-room-status" hidden>A helyiségterülethez zárt, egyértelmű falhatár szükséges.</p>
             <p id="lakb-status" role="status"></p>
         </section>
         <aside class="lakb-panel lakb-inspector" aria-label="Elemek és méretek">
             <h2>Elemek és méretek</h2>
-            <label>Kijelölt elem <select id="lakb-object"></select></label>
+            <label data-views="floor furnish">Kijelölt elem <select id="lakb-object"></select></label>
             <div class="lakb-add">
-                <button id="lakb-new-wall" type="button">Fal méretekkel</button>
-                <button id="lakb-new-furniture" type="button">Téglalapbútor</button>
+                <button id="lakb-new-wall" type="button" data-views="floor">Fal méretekkel</button>
+                <button id="lakb-new-furniture" type="button" data-views="studio">Új bútor</button>
+                <label data-views="floor">Épületelem
+                    <select id="lakb-build-type"><option value="">Válassz típust</option></select>
+                </label>
+                <button id="lakb-underlay" data-views="floor" type="button">Képalátét</button>
             </div>
             <ul id="lakb-placement-warnings" class="lakb-warnings" aria-label="Elhelyezési figyelmeztetések" hidden></ul>
+            <section id="lakb-library" aria-label="Bútorsablonok" data-views="studio furnish"></section>
             <section id="lakb-fields" aria-label="A kijelölt elem adatai"></section>
         </aside>
     </div>
@@ -113,6 +144,20 @@
             <button value="cancel">Mégse</button>
             <button value="current">Csak ebben</button>
             <button value="all">Minden érintett változatban</button>
+        </div>
+    </form>
+</dialog>
+<dialog id="lakb-pdf-dialog" class="lakb" aria-labelledby="lakb-pdf-title">
+    <form method="dialog">
+        <h2 id="lakb-pdf-title">Méretarányos PDF</h2>
+        <label>Tartalom <select name="content"><option value="layout">Alaprajz és aktív berendezés</option><option value="floor">Alaprajz</option></select></label>
+        <label>Lépték <select name="scale"><option value="20">1:20</option><option value="25">1:25</option><option value="50" selected>1:50</option><option value="100">1:100</option><option value="200">1:200</option></select></label>
+        <label>Papírméret <select name="paper"><option>A4</option><option>A3</option></select></label>
+        <label>Tájolás <select name="orientation"><option value="landscape">Fekvő</option><option value="portrait">Álló</option></select></label>
+        <p id="lakb-pdf-notice" role="status"></p>
+        <div class="lakb-dialog-actions">
+            <button type="submit" value="cancel" formnovalidate>Mégse</button>
+            <button id="lakb-pdf-download" type="submit" value="download">PDF letöltése</button>
         </div>
     </form>
 </dialog>

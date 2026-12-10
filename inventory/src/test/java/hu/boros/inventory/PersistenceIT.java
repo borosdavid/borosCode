@@ -2146,6 +2146,56 @@ class PersistenceIT {
     assertEquals(4, get(route).path("revision").asLong());
     assertEquals(original, get(route).path("plan"));
     assertEquals(original, get(collection + "/" + second).path("plan"));
+    var versionTwo = (tools.jackson.databind.node.ObjectNode) original.deepCopy();
+    versionTwo.put("version", 2);
+    versionTwo.set(
+        "fixtures",
+        json.valueToTree(
+            List.of(
+                Map.of(
+                    "id", "socket", "type", "outlet", "wallId", "w", "offset", 100, "side", 1,
+                    "height", 250))));
+    var firstFurniture =
+        (tools.jackson.databind.node.ObjectNode)
+            versionTwo.path("variants").get(0).path("furniture").get(0);
+    firstFurniture.put("flipX", true);
+    firstFurniture.put("locked", true);
+    firstFurniture.put("height", 850);
+    firstFurniture.set(
+        "zones",
+        json.valueToTree(
+            List.of(Map.of("name", "Fiók", "x", -50, "y", 200, "width", 200, "depth", 100))));
+    assertStatus(200, request("PUT", route, lakbUpdate(4, versionTwo)));
+    assertEquals(versionTwo, get(route).path("plan"));
+    var invalid = (tools.jackson.databind.node.ObjectNode) versionTwo.deepCopy();
+    ((tools.jackson.databind.node.ObjectNode) invalid.path("fixtures").get(0))
+        .put("wallId", "missing");
+    assertStatus(422, request("PUT", route, lakbUpdate(5, invalid)));
+    assertEquals(versionTwo, get(route).path("plan"));
+
+    String templates = collection + "/templates", template = templates + "/" + UUID.randomUUID();
+    var shape =
+        Map.of(
+            "name",
+            "Szék",
+            "points",
+            firstFurniture.path("points"),
+            "height",
+            850,
+            "zones",
+            firstFurniture.path("zones"));
+    assertStatus(200, request("PUT", template, shape));
+    assertEquals(json.valueToTree(shape), get(templates).get(0).path("shape"));
+    assertEquals(
+        0, json.readTree(lakbHttp(outsider, "GET", templates, null, otherHeaders).body()).size());
+    var otherShape = Map.of("name", "Saját szék", "points", firstFurniture.path("points"));
+    assertStatus(200, lakbHttp(outsider, "PUT", template, otherShape, otherHeaders));
+    assertEquals("Szék", get(templates).get(0).path("shape").path("name").asText());
+    assertStatus(204, lakbHttp(outsider, "DELETE", template, null, otherHeaders));
+    assertEquals(1, get(templates).size());
+    assertStatus(422, request("PUT", template, Map.of("name", "Hibás", "points", List.of())));
+    assertStatus(204, request("DELETE", template, null));
+    assertEquals(0, get(templates).size());
     assertEquals(200, request("GET", "/lakberendezo/", null).statusCode());
     assertEquals(200, request("GET", "/leltar", null).statusCode());
   }
@@ -2198,8 +2248,8 @@ class PersistenceIT {
       throws Exception {
     var request = HttpRequest.newBuilder(URI.create(origin + path)).timeout(Duration.ofSeconds(15));
     headers.forEach(request::header);
-    if (body != null)
-      request.header("Content-Type", "application/json").header("X-Otthontar-Request", "1");
+    if (body != null) request.header("Content-Type", "application/json");
+    if (!method.equals("GET")) request.header("X-Otthontar-Request", "1");
     return client.send(
         request
             .method(

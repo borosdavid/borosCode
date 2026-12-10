@@ -1,15 +1,17 @@
 const assert = require('node:assert/strict');
 
+const {view} = require('./lakberendezo.cjs');
+
 const route = '/api/lakberendezo/projects';
 function lakberendezoFixture() {
-    const projects = new Map(), creations = new Map(), writes = [];
+    const projects = new Map(), creations = new Map(), templates = new Map(), writes = [];
     const {randomUUID} = require('node:crypto');
     let hold;
     const reply = (res, code, body) => res.writeHead(code, {'Content-Type': code === 409 ? 'application/problem+json' : 'application/json'})
         .end(JSON.stringify(body));
     return {
         writes,
-        clear() {projects.clear(); creations.clear(); writes.length = 0; hold = null;},
+        clear() {projects.clear(); creations.clear(); templates.clear(); writes.length = 0; hold = null;},
         delay() {
             let release;
             const wait = new Promise(resolve => { release = resolve; });
@@ -23,6 +25,24 @@ function lakberendezoFixture() {
                 return true;
             }
             const id = path.slice(route.length + 1);
+            if (id === 'templates') {
+                reply(res, 200, [...templates.values()].filter(t => t.owner === owner).map(({id, shape}) => ({id, shape})));
+                return true;
+            }
+            if (id.startsWith('templates/')) {
+                const key = id.split('/')[1];
+                if (req.method === 'DELETE') {
+                    templates.delete(owner + ':' + key);
+                    res.writeHead(204).end();
+                } else {
+                    let text = '';
+                    for await (const chunk of req) text += chunk;
+                    const shape = JSON.parse(text);
+                    templates.set(owner + ':' + key, {id: key, owner, shape});
+                    reply(res, 200, {id: key, shape});
+                }
+                return true;
+            }
             let current = projects.get(id);
             if (req.method === 'GET') {
                 if (id) reply(res, current?.owner === owner ? 200 : 404, current?.owner === owner ? current.view : {});
@@ -66,6 +86,7 @@ async function checkLakberendezoSave(browser, origin, fixture, session) {
     try {
         const page = await context.newPage();
         await page.goto(origin + '/lakberendezo/');
+        await view(page, 'Bútorozás');
         const release = fixture.delay();
         await move(page, 205);
         await save(page).getByText('Mentés…').waitFor();
@@ -108,6 +129,7 @@ async function checkLakberendezoSave(browser, origin, fixture, session) {
         const second = await mobile.newPage();
         await second.goto(origin + '/lakberendezo/');
         await saved(second);
+        await view(second, 'Bútorozás');
         await item(second, 'Dohányzóasztal');
         assert.equal(await field(second, 'X pozíció (cm)').inputValue(), '238');
         assert.equal(await second.getByRole('button', {name: 'Visszavonás', exact: true}).isDisabled(), true);
@@ -125,6 +147,7 @@ async function checkLakberendezoSave(browser, origin, fixture, session) {
         await item(page, 'Dohányzóasztal');
         assert.equal(await field(page, 'X pozíció (cm)').inputValue(), '245');
 
+        await view(page, 'Alaprajz');
         await page.getByRole('button', {name: 'JSON importálása', exact: true}).click();
         const importDialog = page.getByRole('dialog', {name: 'JSON importálása'});
         await importDialog.locator('input[type="file"]').setInputFiles({name: 'floor.json', mimeType: 'application/json',
@@ -139,7 +162,8 @@ async function checkLakberendezoSave(browser, origin, fixture, session) {
         assert.equal(fixture.writes.at(-1).body.plan.walls.length, 4);
         await second.reload();
         await saved(second);
-        await second.getByLabel('Berendezési változat').selectOption({label: 'N2'});
+        await view(second, 'Bútorozás');
+        await second.locator('#lakb-variant').selectOption({label: 'N2'});
         await item(second, 'Dohányzóasztal');
         assert.equal(await field(second, 'X pozíció (cm)').inputValue(), '220');
     } finally { await mobile.close(); await context.close(); }

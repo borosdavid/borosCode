@@ -21,14 +21,18 @@ export function bounds(points) {
 export const rectangle = (width, height) =>
     [point(0, 0), point(width, 0), point(width, height), point(0, height)];
 
-export function outline(item) {
-    const {width, height} = bounds(item.points);
-    const radians = item.rotation * Math.PI / 180;
+export function transform(item, p, size = bounds(item.points)) {
+    const {width, height} = size;
+    const radians = (item.rotation ?? 0) * Math.PI / 180;
     const cos = Math.cos(radians), sin = Math.sin(radians);
-    return item.points.map(p => {
-        const x = p.x - width / 2, y = p.y - height / 2;
-        return point(item.x + width / 2 + x * cos - y * sin, item.y + height / 2 + x * sin + y * cos);
-    });
+    const x = (p.x - width / 2) * (item.flipX ? -1 : 1);
+    const y = (p.y - height / 2) * (item.flipY ? -1 : 1);
+    return point(item.x + width / 2 + x * cos - y * sin, item.y + height / 2 + x * sin + y * cos);
+}
+
+export function outline(item) {
+    const size = bounds(item.points);
+    return item.points.map(p => transform(item, p, size));
 }
 
 function projection(p, a, b) {
