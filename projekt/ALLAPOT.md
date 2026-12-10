@@ -1,5 +1,15 @@
 # Projektállapot – Otthontár
 
+## LAKB-06 – Lakberendező szerkesztőnézetek, 2026-12-10
+
+- **Státusz** · Fejlesztés alatt. A megvalósítás és az elkülönített ellenőrzés elkészült.
+- **Pontosítás** · A védett Ubuntu-átvételhez és a fizikai iPhone Safari ellenőrzéshez saját tesztkörnyezet szükséges.
+- **Megvalósítás** · Otthontár `dev`, [`b573f88` commit](https://github.com/borosdavid/borosCode/commit/b573f889d757748356edc32627bc38f8d2975b07).
+- **Ellenőrzés** · 2026-12-10. Sikeres 28 Java-egységteszt és 40 MySQL 8.4.8 integrációs teszt, a Chromium PWA csomag és a Spring Boot belépéses mentési próba. [Tudástár](https://github.com/borosdavid/borosCode-knowledge/blob/main/projects/lakberendezo/LAKB-06-ATADAS.md) · [GitHub CI](https://github.com/borosdavid/borosCode/actions/runs/48634557556)
+- **Felhasználói teszt** · Nincs átadva.
+- **Frissítve** · 2026-12-10
+
+
 **Frissítve:** 2026-12-02. Ez a `main` ágon karbantartott állapotfelvétel, nem élő szervermonitor és nem a `main` kódjának funkciólistája.
 
 ## Otthontár – teszt-2026.12.02.1 és rendezett promptok – 2026-12-02
