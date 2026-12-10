@@ -195,7 +195,8 @@ async function mobile(browser, origin) {
     } finally { await context.close(); }
 }
 
-async function checkLakberendezo(browser, origin) {
+async function checkLakberendezo(browser, origin, reset = () => {}) {
+    reset();
     const geometry = await import('../inventory/src/main/resources/static/lakberendezo/geometry.js');
     const {point, rectangle, polygonDistance, wallContour, outline, simplePolygon, length} = geometry;
     const wall = wallContour(point(0, 0), point(3000, 0), 200);
@@ -218,6 +219,7 @@ async function checkLakberendezo(browser, origin) {
         await wallsAndFurniture(page);
         assert.deepEqual(errors, []);
     } finally { await context.close(); }
+    reset();
     await mobile(browser, origin);
     console.log('OK: Lakberendező geometry, variant isolation, scoped edits, undo, wall junctions and mobile gestures.');
 }

@@ -2028,6 +2028,189 @@ class PersistenceIT {
         HttpResponse.BodyHandlers.ofByteArray());
   }
 
+  @Test
+  void lakberendezoKeepsProjectsPrivateAndSavesEachRevisionAtomically() throws Exception {
+    String collection = "/api/lakberendezo/projects";
+    String creationId = UUID.randomUUID().toString();
+    var writer = Map.of(csrfHeader, csrfToken, "X-Otthontar-User", accountId);
+    var original = lakbDocument(1600, 0, false);
+    var create =
+        Map.of(
+            "creationId",
+            creationId,
+            "name",
+            "Lakás A",
+            "requestId",
+            UUID.randomUUID().toString(),
+            "plan",
+            original);
+    var response = post(collection, create);
+    assertStatus(201, response);
+    var created = json.readTree(response.body());
+    String first = created.path("id").asText();
+    String route = collection + "/" + first;
+    assertNotEquals(creationId, first);
+    var replay = post(collection, create);
+    assertStatus(201, replay);
+    assertEquals(created, json.readTree(replay.body()));
+    assertEquals(1, get(route).path("revision").asLong());
+    assertEquals(original, get(route).path("plan"));
+    var another =
+        post(
+            collection,
+            Map.of(
+                "creationId",
+                UUID.randomUUID().toString(),
+                "name",
+                "Lakás B",
+                "requestId",
+                UUID.randomUUID().toString(),
+                "plan",
+                original));
+    assertStatus(201, another);
+    String second = json.readTree(another.body()).path("id").asText();
+    assertEquals(2, get(collection).size());
+
+    var outsider =
+        HttpClient.newBuilder()
+            .cookieHandler(new CookieManager(null, CookiePolicy.ACCEPT_ALL))
+            .build();
+    var outsiderUser = "lakb-" + UUID.randomUUID();
+    var password = UUID.randomUUID().toString();
+    var encoder =
+        context.getBean(org.springframework.security.crypto.password.PasswordEncoder.class);
+    var account =
+        context
+            .getBean(AccountRepository.class)
+            .saveAndFlush(new AccountEntity(outsiderUser, encoder.encode(password)));
+    assertStatus(401, lakbHttp(outsider, "GET", route, null, Map.of()));
+    var loginCsrf = json.readTree(lakbHttp(outsider, "GET", "/auth/csrf", null, Map.of()).body());
+    var login =
+        HttpRequest.newBuilder(URI.create(origin + "/login"))
+            .header("Accept", "application/json")
+            .header(loginCsrf.path("headerName").asText(), loginCsrf.path("token").asText())
+            .header("Content-Type", "application/x-www-form-urlencoded")
+            .POST(
+                HttpRequest.BodyPublishers.ofString(
+                    "username=" + outsiderUser + "&password=" + password))
+            .build();
+    assertStatus(204, outsider.send(login, HttpResponse.BodyHandlers.ofByteArray()));
+    var session = json.readTree(lakbHttp(outsider, "GET", "/api/session", null, Map.of()).body());
+    var otherHeaders =
+        Map.of(
+            session.path("headerName").asText(),
+            session.path("token").asText(),
+            "X-Otthontar-User",
+            account.id);
+    assertEquals(
+        0, json.readTree(lakbHttp(outsider, "GET", collection, null, otherHeaders).body()).size());
+    assertStatus(404, lakbHttp(outsider, "GET", route, null, otherHeaders));
+    assertStatus(
+        403, lakbHttp(outsider, "GET", collection, null, Map.of("X-Otthontar-User", accountId)));
+    var competingA = lakbUpdate(1, lakbDocument(1600, 300, false));
+    var competingB = lakbUpdate(1, lakbDocument(1600, 400, false));
+    assertStatus(404, lakbHttp(outsider, "PUT", route, competingA, otherHeaders));
+    assertStatus(
+        409,
+        lakbHttp(
+            outsider,
+            "PUT",
+            route,
+            competingA,
+            Map.of(
+                session.path("headerName").asText(),
+                session.path("token").asText(),
+                "X-Otthontar-User",
+                accountId)));
+    var own = lakbHttp(outsider, "POST", collection, create, otherHeaders);
+    assertStatus(201, own);
+    String outsiderId = json.readTree(own.body()).path("id").asText();
+    assertNotEquals(first, outsiderId);
+    assertStatus(404, request("GET", collection + "/" + outsiderId, null));
+
+    try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
+      var left = pool.submit(() -> lakbHttp(http, "PUT", route, competingA, writer));
+      var right = pool.submit(() -> lakbHttp(http, "PUT", route, competingB, writer));
+      var codes = List.of(left.get().statusCode(), right.get().statusCode());
+      assertTrue(codes.contains(200) && codes.contains(409), codes.toString());
+      var winner = codes.getFirst() == 200 ? competingA : competingB;
+      assertStatus(200, request("PUT", route, winner));
+      assertEquals(2, get(route).path("revision").asLong());
+      assertEquals(winner.get("plan"), get(route).path("plan"));
+    }
+    var overhang = lakbDocument(300, 0, true);
+    assertStatus(422, request("PUT", route, lakbUpdate(2, lakbDocument(300, 0, false))));
+    assertStatus(200, request("PUT", route, lakbUpdate(2, overhang)));
+    assertEquals(overhang, get(route).path("plan"));
+    assertStatus(200, request("PUT", route, lakbUpdate(3, original)));
+    assertEquals(4, get(route).path("revision").asLong());
+    assertEquals(original, get(route).path("plan"));
+    assertEquals(original, get(collection + "/" + second).path("plan"));
+    assertEquals(200, request("GET", "/lakberendezo/", null).statusCode());
+    assertEquals(200, request("GET", "/leltar", null).statusCode());
+  }
+
+  private static Map<String, Object> lakbUpdate(long expected, JsonNode plan) {
+    return Map.of(
+        "name",
+        "Lakás A",
+        "expectedRevision",
+        expected,
+        "requestId",
+        UUID.randomUUID().toString(),
+        "plan",
+        plan);
+  }
+
+  private static JsonNode lakbDocument(int length, int x, boolean overhang) {
+    var window =
+        new LinkedHashMap<String, Object>(
+            Map.of("id", "o", "wallId", "w", "type", "window", "offset", 200, "width", 500));
+    if (overhang) window.put("overhang", true);
+    var shape =
+        List.of(
+            Map.of("x", 0, "y", 0),
+            Map.of("x", 200, "y", 0),
+            Map.of("x", 200, "y", 200),
+            Map.of("x", 0, "y", 200));
+    var furniture1 =
+        Map.of("id", "chair", "name", "Szék", "x", x, "y", 500, "rotation", 0, "points", shape);
+    var furniture2 =
+        Map.of("id", "chair", "name", "Szék", "x", 400, "y", 500, "rotation", 35, "points", shape);
+    return json.valueToTree(
+        Map.of(
+            "version",
+            1,
+            "nodes",
+            List.of(Map.of("id", "a", "x", 0, "y", 0), Map.of("id", "b", "x", length, "y", 0)),
+            "walls",
+            List.of(Map.of("id", "w", "start", "a", "end", "b", "thickness", 120)),
+            "openings",
+            List.of(window),
+            "variants",
+            List.of(
+                Map.of("id", "n1", "name", "N1", "furniture", List.of(furniture1)),
+                Map.of("id", "n2", "name", "N2", "furniture", List.of(furniture2)))));
+  }
+
+  private static HttpResponse<byte[]> lakbHttp(
+      HttpClient client, String method, String path, Object body, Map<String, String> headers)
+      throws Exception {
+    var request = HttpRequest.newBuilder(URI.create(origin + path)).timeout(Duration.ofSeconds(15));
+    headers.forEach(request::header);
+    if (body != null)
+      request.header("Content-Type", "application/json").header("X-Otthontar-Request", "1");
+    return client.send(
+        request
+            .method(
+                method,
+                body == null
+                    ? HttpRequest.BodyPublishers.noBody()
+                    : HttpRequest.BodyPublishers.ofByteArray(json.writeValueAsBytes(body)))
+            .build(),
+        HttpResponse.BodyHandlers.ofByteArray());
+  }
+
   static JsonNode get(String route) throws Exception {
     var response = request("GET", route, null);
     assertStatus(200, response);

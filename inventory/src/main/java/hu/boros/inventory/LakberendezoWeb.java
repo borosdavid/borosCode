@@ -2,6 +2,7 @@ package hu.boros.inventory;
 
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.http.HttpHeaders;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -14,9 +15,14 @@ class LakberendezoWeb {
   }
 
   @GetMapping("/lakberendezo/")
-  String editor(Model model, HttpServletResponse response) {
+  String editor(
+      @AuthenticationPrincipal AccountSecurity.LoginUser user,
+      Model model,
+      HttpServletResponse response) {
     response.setHeader(HttpHeaders.CACHE_CONTROL, "no-store");
     model.addAttribute("lakberendezoActive", true);
+    model.addAttribute("lakbOwner", user.id);
+    model.addAttribute("lakbUsername", user.username);
     return "lakberendezo/index";
   }
 }

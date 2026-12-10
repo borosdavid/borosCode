@@ -17,6 +17,7 @@ import sys
 import tarfile
 import tempfile
 import time
+from uuid import UUID
 
 from otthontar_ops import CheckError, Probe, digest, probe_application, read_probe_config
 
@@ -166,6 +167,19 @@ def check_restored_jar(jar, java, directory, schema, port, password, config, has
             raise CheckError("A visszaállított alkalmazás nem indult el.")
         probe_application(dict(config, origin=origin), expected_hashes=hashes)
         if not previous:
+            if expected := config.get("lakbProject"):
+                try:
+                    project_id = str(UUID(expected["id"]))
+                    probe.sign_in(config["username"], config["password"])
+                    project = probe.request(f"/api/lakberendezo/projects/{project_id}")
+                    encoded = json.dumps(project["plan"], ensure_ascii=False, sort_keys=True,
+                                         separators=(",", ":")).encode("utf-8")
+                    if (project["id"] != project_id or project["name"] != expected["name"]
+                            or project["revision"] != expected["revision"]
+                            or sha256(encoded).hexdigest() != expected["planSha256"]):
+                        raise CheckError("A visszaállított lakásprojekt eltér a várt állapottól.")
+                except (KeyError, ValueError, TypeError):
+                    raise CheckError("A lakásprojekt vagy a próbakonfiguráció érvénytelen.") from None
             return probe.request("/actuator/otthontar-status")
 
 
@@ -213,6 +227,8 @@ def main():
                           "mysqlVersion": version, "mysqlImageTag": args.mysql_version,
                           "flywayVersion": live["flywayVersion"],
                           "jarSha256": digest(args.jar), "previousOnNewSchema": "not-checked"}
+                if config.get("lakbProject"):
+                    result["lakberendezoRestore"] = "verified"
                 if args.previous_jar:
                     result["previousJarSha256"] = digest(args.previous_jar)
                     try:

@@ -3,7 +3,8 @@ window.AccountAuth = (() => {
     // Never persist a password or session credential in localStorage/IndexedDB.
     const appRoot = document.body.dataset.appRoot || '/';
     const url = path => appRoot + path;
-    let account = null;
+    const {lakbOwner, lakbUsername} = document.body.dataset;
+    let account = lakbOwner ? {id: lakbOwner, username: lakbUsername} : null;
     const offlineOwner = 'otthontar-offline-owner:' + appRoot;
     function lockOffline(unlessOwner) {
         try {
@@ -16,7 +17,8 @@ window.AccountAuth = (() => {
     const dialog = document.createElement('dialog');
     dialog.setAttribute('aria-labelledby', 'reauth-title');
     dialog.innerHTML = '<form><h2 id="reauth-title">Újbóli bejelentkezés</h2>' +
-        '<p>A nyitott piszkozat és a fotók ezen a lapon megmaradnak. Belépés után ismét nyomd meg a Mentés gombot.</p>' +
+        (lakbOwner ? '<p>A nyitott terv ezen a lapon megmarad.</p>' :
+            '<p>A nyitott piszkozat és a fotók ezen a lapon megmaradnak. Belépés után ismét nyomd meg a Mentés gombot.</p>') +
         '<label>Felhasználónév<input name="username" autocomplete="username" maxlength="64" required></label>' +
         '<label>Jelszó<input name="password" type="password" autocomplete="current-password" required></label>' +
         '<p role="alert" data-error></p><button class="primary">Bejelentkezés</button>' +
@@ -59,7 +61,7 @@ window.AccountAuth = (() => {
         const current = await session({signal});
         if (!account || current.id !== account.id) {
             expired();
-            throw new Error('A fiók megváltozott. Jelentkezz be az eredeti fiókkal; a piszkozat megmarad.');
+            throw Object.assign(new Error('A fiók megváltozott. Jelentkezz be az eredeti fiókkal; a piszkozat megmarad.'), {status:403});
         }
         return {[current.headerName]:current.token, 'X-Otthontar-User':account.id};
     }

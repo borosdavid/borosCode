@@ -12,6 +12,8 @@ const offline = offlineFixture();
 const {checkMovePlans} = require('./move-plans.cjs');
 const {checkLakberendezo} = require('./lakberendezo.cjs');
 const {checkLakberendezoExchange} = require('./lakberendezo-exchange.cjs');
+const {lakberendezoFixture, checkLakberendezoSave} = require('./lakberendezo-save.cjs');
+const lakb = lakberendezoFixture();
 const root = path.resolve(__dirname,'../inventory/src/main/resources');
 const types = {'.js':'text/javascript','.css':'text/css','.html':'text/html','.webmanifest':'application/manifest+json','.png':'image/png'};
 let expiredSession = false, fixtureUser = 'account-1';
@@ -47,6 +49,10 @@ async function fixturePage(filename, prefix, shell) {
             .replace(/th:attr="data-app-root=@\{\/\}(?:,[^"]+)?"/, `data-app-root="${prefix}/" data-offline-shell="${Boolean(shell)}" data-upload-limit-mib="200"`);
     }
     html = html.replace('th:attr="data-app-root=@{/}"', `data-app-root="${prefix}/"`);
+    if (filename === 'lakberendezo/index') {
+        html = html.replace('class="workspace lakb-workspace"',
+            `class="workspace lakb-workspace" data-lakb-owner="${fixtureUser}" data-lakb-username="alice"`);
+    }
     if (filename === 'login') html = html.replace(/<p[^>]*th:if="[^"]*"[^>]*>[^<]*<\/p>/g, '');
     return html.replace(/th:(src|href|action)="@\{([^}]+)\}"/g, (_, attribute, value) => `${attribute}="${prefix}${value}"`);
 }
@@ -67,6 +73,7 @@ const server = http.createServer(async (req,res) => {
         if(route.startsWith('/api/')) {
             if(expiredSession){res.writeHead(401,{'Content-Type':'application/json'});res.end(JSON.stringify({detail:'Jelentkezz be újra.'}));return;}
             if(route==='/api/session'){res.setHeader('Content-Type','application/json');res.end(JSON.stringify({id:fixtureUser,username:'alice',headerName:'X-CSRF-TOKEN',token:'fixture-token'}));return;}
+            if (await lakb.handle(req, res, route, fixtureUser)) return;
             if (await offline.handle(req, res, route, url.searchParams)) return;
             if (route === '/api/calendar' || route.startsWith('/api/calendar/')) {
                 await calendar.handle(req, res, route, url.searchParams);
@@ -665,8 +672,12 @@ async function checkBulkDownloads(browser, origin) {
         await browserChecks(browser, origin, '');
         await browserChecks(browser, origin, '/otthontar');
         serverUnavailable = false; expiredSession = false; nextWorker = false;
-        await checkLakberendezo(browser, origin + '/otthontar');
-        await checkLakberendezoExchange(browser, origin + '/otthontar');
+        await checkLakberendezo(browser, origin + '/otthontar', lakb.clear);
+        await checkLakberendezoExchange(browser, origin + '/otthontar', lakb.clear);
+        lakb.clear();
+        await checkLakberendezoSave(browser, origin + '/otthontar', lakb, {
+            expire: () => {expiredSession = true;}, change: owner => {fixtureUser = owner;},
+        });
         await checkBulkDownloads(browser, origin + '/otthontar');
         await checkOffline(browser, origin, offline);
         expiredSession = false;

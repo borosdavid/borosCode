@@ -16,6 +16,7 @@ from uuid import uuid4
 
 
 schema = "inventory_jpa_test_restore"
+lakb_api = "/api/lakberendezo/projects"
 helpers = runpy.run_path(str(Path(__file__).with_name("first-account-smoke.py")))
 
 
@@ -74,9 +75,25 @@ def verify_encrypted_restore(source, photos, directory, config):
         str(config_path), str(helpers["INVENTORY"]), "--previous-jar", prior]))
     assert report["restore"] == "verified" and report["previousOnNewSchema"] == "passed"
     assert report["mysqlImageTag"] == "26.10.0.1" and report["mysqlVersion"] == "26.10.0"
-    assert report["flywayVersion"]
+    assert report["flywayVersion"] and report["lakberendezoRestore"] == "verified"
     print("OK: 01D age archive, isolated restore, application JPEG hashes and previous binary against the restored schema")
     print("Restore proof:", json.dumps(report))
+
+
+def lakberendezo_fixture(client, origin, headers):
+    points = [{"x": x, "y": y} for x, y in ((0, 0), (600, 0), (600, 400), (0, 400))]
+    chair = {"id": "szek", "name": "Próbaszék", "points": points, "y": 700}
+    plan = {"version": 1, "nodes": [{"id": "a", "x": 0, "y": 0}, {"id": "b", "x": 3000, "y": 0}],
+            "walls": [{"id": "w", "start": "a", "end": "b", "thickness": 120}],
+            "openings": [{"id": "o", "wallId": "w", "type": "window", "offset": 300, "width": 800}],
+            "variants": [{"id": "n1", "name": "N1", "furniture": [dict(chair, x=900, rotation=0)]},
+                         {"id": "n2", "name": "N2", "furniture": [dict(chair, x=1300, rotation=45)]}]}
+    create = {"creationId": str(uuid4()), "requestId": str(uuid4()), "name": "Lakberendező mentési minta", "plan": plan}
+    actual = json.loads(helpers["request"](client, origin, lakb_api, data=json.dumps(create).encode(),
+                        headers={**headers, "Content-Type": "application/json"}, expected=201))
+    assert len(actual["id"]) == 36 and actual["id"] != create["creationId"]
+    assert actual == {"id": actual["id"], "name": create["name"], "revision": 1, "plan": plan}
+    return actual
 
 
 def main():
@@ -100,13 +117,14 @@ def main():
                 client = build_opener(ProxyHandler({}), HTTPCookieProcessor(CookieJar()))
                 headers = helpers["login"](client, origin, username, password)
                 item, photo = helpers["save_fixture"](client, origin, headers)
+                project = lakberendezo_fixture(client, origin, headers)
                 hashes = {size: sha256(helpers["request"](client, origin, f"/api/photos/{photo}/{size}")).digest()
                           for size in ("original", "small")}
 
         sql = mysql(source, ["mysqldump", "-uroot", "--single-transaction", "--set-gtid-purged=OFF", schema])
         mysql(target, ["mysql", "-uroot", schema], data=sql)
         shutil.copytree(photos, restored)
-        for table in ("location", "item", "photo", "calendar_event", "calendar_event_item", "flyway_schema_history"):
+        for table in ("location", "item", "photo", "calendar_event", "calendar_event_item", "lakb_project", "lakb_plan", "flyway_schema_history"):
             count = f"SELECT COUNT(*) FROM {schema}.{table}"
             assert query(source, count) == query(target, count), table
         target_env = dict(env, SPRING_DATASOURCE_URL=database(os.environ["TARGET_PORT"]), PHOTO_DIR=str(restored))
@@ -118,11 +136,16 @@ def main():
             for size, expected in hashes.items():
                 assert sha256(helpers["request"](client, origin, f"/api/photos/{photo}/{size}")).digest() == expected
             helpers["request"](client, origin, "/api/calendar?from=2026-11-01&until=2026-12-01")
+            restored_project = json.loads(helpers["request"](client, origin, f"{lakb_api}/{project['id']}"))
+            assert restored_project == project
         assert query(source, f"SELECT COUNT(*) FROM {schema}.photo") == b"1\n"
         print("OK: isolated dump/restore, schema counts, account, original and thumbnail SHA-256, calendar")
+        canonical = json.dumps(project["plan"], ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
         verify_encrypted_restore(source, photos, directory, {
             "origin": "http://127.0.0.1", "item": item, "photo": photo,
             "username": username, "password": password,
+            "lakbProject": {"id": project["id"], "name": project["name"], "revision": project["revision"],
+                            "planSha256": sha256(canonical).hexdigest()},
         })
 
 

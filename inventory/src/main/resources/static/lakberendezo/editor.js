@@ -4,20 +4,79 @@ import {cm, paint} from './board.js';
 import {coordinateLimit} from './exchange.js';
 import {placementWarnings} from './placement.js';
 import {bindFileControls, problemText} from './file-controls.js';
+import {autosaver, newId} from './autosave.js';
 
 const byId = name => document.getElementById('lakb-' + name);
 const board = byId('board'), projectPicker = byId('project'), variantPicker = byId('variant');
 const objectPicker = byId('object'), fields = byId('fields'), status = byId('status');
-let nextId = 0;
-const id = kind => kind + '-' + ++nextId;
+const id = kind => kind === 'project' ? newId() : kind + '-' + newId();
 const projects = new Map(), histories = new Map();
-let project = newProject('sample', 'Mintalakás', true), variantId = 'n1', selection = null;
+let project = newProject(id('project'), 'Mintalakás', true), variantId = 'n1', selection = null;
 let tool = 'select', draft = [], hover = null, gesture = null;
 let pendingFurniture = null, placementProblems = new Map();
 const pointers = new Map();
 let camera = {x: 2600, y: 1900, scale: 12};
 projects.set(project.id, project);
 histories.set(project.id, []);
+const auth = window.AccountAuth;
+const saving = autosaver(auth, document.body.dataset.lakbOwner, id => {
+    if (id === project.id) updateSaveStatus();
+});
+let ready = false, openingProject = 0;
+
+function updateSaveStatus() {
+    const state = saving.status(project.id);
+    byId('save-status').textContent = state.text;
+    byId('save-retry').hidden = !state.retry;
+    byId('save-reload').hidden = !state.conflict;
+}
+
+async function initialize() {
+    byId('save-retry').hidden = true;
+    byId('save-status').textContent = 'Projektek betöltése…';
+    try {
+        await saving.connect();
+        const summaries = await saving.list();
+        if (summaries.length) {
+            const first = await saving.load(summaries[0].id);
+            for (const summary of summaries) projects.set(summary.id, summary);
+            projects.set(first.id, first);
+            histories.set(first.id, []);
+            switchProject(first.id);
+        }
+        ready = true;
+        byId('interactive').inert = false;
+        updateSaveStatus();
+    } catch (error) {
+        byId('save-status').textContent = error.message;
+        byId('save-retry').hidden = false;
+        if (error.status === 403) auth.expired();
+    }
+}
+
+async function openSaved(value, replace = false) {
+    const request = ++openingProject;
+    if (!replace && projects.get(value)?.variants) {
+        switchProject(value);
+        return;
+    }
+    byId('interactive').inert = true;
+    try {
+        const loaded = await saving.load(value);
+        if (request !== openingProject) return;
+        projects.set(value, loaded);
+        histories.set(value, []);
+        switchProject(value);
+    } catch (error) {
+        if (request === openingProject) {
+            projectPicker.value = project.id;
+            announce(error.message, true);
+            if (error.status === 403) auth.expired();
+        }
+    } finally {
+        if (request === openingProject) byId('interactive').inert = false;
+    }
+}
 
 const variant = () => project.variants.find(v => v.id === variantId);
 const roundPoint = p => point(Math.round(p.x), Math.round(p.y));
@@ -96,6 +155,7 @@ function commit(change, before = structuredClone(project), refit = false) {
     history.push({before, refit});
     change();
     refresh();
+    saving.queue(project);
 }
 function undo() {
     const history = histories.get(project.id);
@@ -109,6 +169,7 @@ function undo() {
     announce('Az előző állapot visszaállt.');
     refresh();
     if (refit) fit();
+    saving.queue(project);
 }
 function options(picker, records, current) {
     picker.replaceChildren(...records.map(({value, label}) => new Option(label, value, false, value === current)));
@@ -493,11 +554,13 @@ function switchProject(value) {
     setTool('select');
     refresh();
     fit();
+    updateSaveStatus();
 }
 function openNewProject(created) {
     projects.set(created.id, created);
     histories.set(created.id, []);
     switchProject(created.id);
+    saving.queue(created);
 }
 function copyVariant(name) {
     commit(() => {
@@ -606,7 +669,24 @@ board.addEventListener('wheel', event => {
     const screen = screenPoint(event);
     zoomAt(screen, fromScreen(screen), camera.scale * (event.deltaY < 0 ? .9 : 1.1));
 }, {passive: false});
-projectPicker.addEventListener('change', () => switchProject(projectPicker.value));
+projectPicker.addEventListener('change', () => void openSaved(projectPicker.value));
+byId('save-retry').addEventListener('click', () => ready ? saving.retry(project.id) : void initialize());
+byId('save-reload').addEventListener('click', () => {
+    if (window.confirm('Megnyitod a szerververziót? Ezzel elveted a helyi módosításokat.')) {
+        void openSaved(project.id, true);
+    }
+});
+document.addEventListener('otthontar-reauthenticated', () => {
+    if (ready) {
+        for (const id of projects.keys()) saving.retry(id);
+    } else void initialize();
+});
+window.addEventListener('beforeunload', event => {
+    if (saving.hasUnsaved()) {
+        event.preventDefault();
+        event.returnValue = true;
+    }
+});
 variantPicker.addEventListener('change', () => {
     cancelGesture();
     if (tool === 'place') setTool('select');
@@ -638,3 +718,4 @@ new ResizeObserver(draw).observe(board);
 bindFileControls({context: () => ({project, variant: variant(), item: getSelected()}), apply: applyImport, announce, makeId: id});
 refresh();
 fit();
+void initialize();

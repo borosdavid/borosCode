@@ -146,7 +146,8 @@ async function geometryChecks() {
     valid.openings[0].offset = 2700;
     assert.throws(() => exportDocument('floorPlan', {...valid, name: 'Test'}), /túlnyúlik/);
 }
-async function checkLakberendezoExchange(browser, origin) {
+async function checkLakberendezoExchange(browser, origin, reset = () => {}) {
+    reset();
     await geometryChecks();
     const context = await browser.newContext({viewport: {width: 1330, height: 900}, acceptDownloads: true});
     try {
@@ -159,6 +160,7 @@ async function checkLakberendezoExchange(browser, origin) {
         await roundTrip(page);
         assert.deepEqual(errors, []);
     } finally { await context.close(); }
+    reset();
     const mobile = await browser.newContext({viewport: {width: 390, height: 844}, isMobile: true, hasTouch: true, acceptDownloads: true});
     try {
         const page = await mobile.newPage();

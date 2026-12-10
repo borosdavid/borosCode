@@ -7,16 +7,22 @@
     <title>Lakberendező · Otthontár</title>
     <link rel="stylesheet" th:href="@{/inventory.css}">
     <link rel="stylesheet" th:href="@{/lakberendezo/editor.css}">
+    <script defer th:src="@{/auth.js}"></script>
     <script type="module" th:src="@{/lakberendezo/editor.js}"></script>
 </head>
-<body class="workspace lakb-workspace">
+<body class="workspace lakb-workspace" th:attr="data-app-root=@{/},data-lakb-owner=${lakbOwner},data-lakb-username=${lakbUsername}">
 <a class="skip-link" href="#content">Ugrás a tartalomra</a>
 <header th:replace="~{layout :: header}"></header>
 <main id="content" class="workspace-main lakb" tabindex="-1">
     <header class="lakb-heading">
         <h1>Lakberendező</h1>
-        <p>A próba szerkesztései a megnyitott lapon maradnak.</p>
+        <p id="lakb-save-status" role="status">Projektek betöltése…</p>
+        <div class="lakb-files">
+            <button id="lakb-save-retry" type="button" hidden>Újrapróbálás</button>
+            <button id="lakb-save-reload" type="button" hidden>Szerververzió megnyitása</button>
+        </div>
     </header>
+    <div id="lakb-interactive" inert>
     <section class="lakb-projects" aria-label="Projektek és berendezések">
         <label>Lakásprojekt <select id="lakb-project"></select></label>
         <button id="lakb-new-project" type="button">Új projekt</button>
@@ -63,6 +69,7 @@
             <ul id="lakb-placement-warnings" class="lakb-warnings" aria-label="Elhelyezési figyelmeztetések" hidden></ul>
             <section id="lakb-fields" aria-label="A kijelölt elem adatai"></section>
         </aside>
+    </div>
     </div>
 </main>
 <dialog id="lakb-import-dialog" class="lakb" aria-labelledby="lakb-import-title">
