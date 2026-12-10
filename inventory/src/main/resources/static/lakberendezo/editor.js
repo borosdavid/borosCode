@@ -456,30 +456,33 @@ function finishPolygon() {
     furnitureInput(null, {x: min.x, y: min.y, points: draft.map(p => point(p.x - min.x, p.y - min.y))});
     fields.querySelector('[name="name"]').focus();
 }
-function askScope(action) {
-    const dialog = byId('scope-dialog');
-    dialog.returnValue = 'cancel';
-    dialog.addEventListener('close', () => {
-        if (dialog.returnValue !== 'all' && dialog.returnValue !== 'current') return;
+function showConfirmation(dialog, action) {
+    dialog.querySelector('form').onsubmit = event => {
+        event.preventDefault();
+        const choice = event.submitter?.value;
+        dialog.close(choice);
         try {
-            action(dialog.returnValue === 'all');
+            action(choice);
         } catch (error) {
             announce(error.message, true);
         }
-    }, {once: true});
+    };
     dialog.showModal();
+}
+function askScope(action) {
+    showConfirmation(byId('scope-dialog'), choice => {
+        if (choice === 'all' || choice === 'current') action(choice === 'all');
+    });
 }
 function askName(title, proposed, action) {
     const dialog = byId('name-dialog');
     byId('name-title').textContent = title;
     const input = dialog.querySelector('input');
     input.value = proposed;
-    dialog.returnValue = 'cancel';
-    dialog.addEventListener('close', () => {
+    showConfirmation(dialog, choice => {
         const name = input.value.trim();
-        if (dialog.returnValue === 'confirm' && name) action(name);
-    }, {once: true});
-    dialog.showModal();
+        if (choice === 'confirm' && name) action(name);
+    });
     input.select();
 }
 function switchProject(value) {
