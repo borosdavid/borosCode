@@ -30,17 +30,18 @@ function target(kind, id, label) {
     return node;
 }
 
-export function paint(board, project, layout, selection, view, draft, hover) {
+export function paint(board, project, layout, selection, view, draft = [], hover = null, warnings = new Map(), pending = null) {
     const {x, y, width, height, scale} = view;
     board.setAttribute('viewBox', [x, y, width, height].join(' '));
     const gridSize = 250 * Math.max(1, Math.ceil(8 * scale / 250));
-    const pattern = svg('pattern', {id: 'lakb-grid', width: gridSize, height: gridSize, patternUnits: 'userSpaceOnUse'});
+    const gridId = board.id + '-grid';
+    const pattern = svg('pattern', {id: gridId, width: gridSize, height: gridSize, patternUnits: 'userSpaceOnUse'});
     pattern.append(svg('path', {d: 'M 0 0 H ' + gridSize + ' M 0 0 V ' + gridSize,
         fill: 'none', stroke: '#cfdcd2', 'stroke-width': scale}));
     const defs = svg('defs', {});
     defs.append(pattern);
     const fragment = document.createDocumentFragment();
-    fragment.append(defs, svg('rect', {x, y, width, height, fill: 'url(#lakb-grid)'}));
+    fragment.append(defs, svg('rect', {x, y, width, height, fill: `url(#${gridId})`}));
     const selected = (kind, id) => selection?.kind === kind && selection.id === id;
     const picked = selection?.kind === 'furniture' ? layout.furniture.find(f => f.id === selection.id) : null;
     const pickedOutline = picked ? outline(picked) : null;
@@ -94,13 +95,18 @@ export function paint(board, project, layout, selection, view, draft, hover) {
         const pair = isOther ? polygonDistance(pickedOutline, contour) : null;
         if (pair) measurements.push({kind: 'furniture', target: item.id, ...pair});
         const group = target('furniture', item.id, item.name);
+        const flagged = warnings.has(item.id);
+        if (flagged) group.dataset.placementWarning = 'true';
         group.append(svg('polygon', {points: toPoints(contour), fill: active ? '#bce6cf' : '#e0eddf',
-            stroke: pair?.overlap ? colors.alert : active ? colors.wallSelected : '#5c7e69',
+            stroke: pair?.overlap || flagged ? colors.alert : active ? colors.wallSelected : '#5c7e69',
             'stroke-width': (active ? 2.5 : 1.5) * scale, 'data-furniture-outline': item.id}));
         const center = lerp(contour[0], contour[Math.floor(contour.length / 2)], .5);
         group.append(text(center, scale, item.name, {'pointer-events': 'none', fill: colors.ink}));
         fragment.append(group);
     }
+    if (pending) fragment.append(svg('polygon', {points: toPoints(outline(pending)), fill: '#bce6cf',
+        'fill-opacity': .6, stroke: colors.wallSelected, 'stroke-width': 2 * scale,
+        'stroke-dasharray': [6 * scale, 4 * scale].join(' '), 'pointer-events': 'none'}));
     const nearest = measurements.sort((a, b) => a.distance - b.distance);
     const collides = nearest.some(m => m.overlap);
     if (collides && pickedOutline) fragment.append(svg('polygon', {points: toPoints(pickedOutline), fill: 'none',

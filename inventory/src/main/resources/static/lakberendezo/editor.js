@@ -1,6 +1,9 @@
 import {bounds, length, lerp, openingFits, point, rectangle, simplePolygon} from './geometry.js';
 import {newProject, wallEnds} from './project.js';
 import {cm, paint} from './board.js';
+import {coordinateLimit} from './exchange.js';
+import {placementWarnings} from './placement.js';
+import {bindFileControls, problemText} from './file-controls.js';
 
 const byId = name => document.getElementById('lakb-' + name);
 const board = byId('board'), projectPicker = byId('project'), variantPicker = byId('variant');
@@ -10,6 +13,7 @@ const id = kind => kind + '-' + ++nextId;
 const projects = new Map(), histories = new Map();
 let project = newProject('sample', 'Mintalakás', true), variantId = 'n1', selection = null;
 let tool = 'select', draft = [], hover = null, gesture = null;
+let pendingFurniture = null, placementProblems = new Map();
 const pointers = new Map();
 let camera = {x: 2600, y: 1900, scale: 12};
 projects.set(project.id, project);
@@ -17,8 +21,8 @@ histories.set(project.id, []);
 
 const variant = () => project.variants.find(v => v.id === variantId);
 const roundPoint = p => point(Math.round(p.x), Math.round(p.y));
-const coordinateLimit = 1000000;
 const inputLimit = coordinateLimit / 10;
+const clampCoordinate = value => Math.max(-coordinateLimit, Math.min(coordinateLimit, Math.round(value)));
 
 function announce(message, error = false) {
     status.dataset.error = error;
@@ -37,11 +41,13 @@ function screenPoint(event) {
     return point(event.clientX, event.clientY);
 }
 function draw() {
-    const overlap = paint(board, project, variant(), selection, view(), draft, hover);
+    const pending = pendingFurniture && hover ? furnitureAt(hover) : null;
+    const overlap = paint(board, project, variant(), selection, view(), draft, hover, placementProblems, pending);
     board.dataset.overlap = String(overlap);
 }
 function fit() {
-    const points = project.nodes.length ? project.nodes : [point(0, 0), point(5500, 3900)];
+    const points = [...project.nodes, ...variant().furniture.map(item => point(item.x, item.y))];
+    if (!points.length) points.push(point(0, 0), point(5500, 3900));
     const {min, max, width, height} = bounds(points);
     const rect = board.getBoundingClientRect();
     camera = {x: (min.x + max.x) / 2, y: (min.y + max.y) / 2,
@@ -50,7 +56,7 @@ function fit() {
 }
 function zoomAt(screen, anchor, scale) {
     const rect = board.getBoundingClientRect();
-    camera.scale = Math.min(120, Math.max(.8, scale));
+    camera.scale = Math.min(10000, Math.max(.8, scale));
     camera.x = anchor.x - (screen.x - rect.left - rect.width / 2) * camera.scale;
     camera.y = anchor.y - (screen.y - rect.top - rect.height / 2) * camera.scale;
     draw();
@@ -66,25 +72,28 @@ function toolState() {
     board.dataset.tool = tool;
     byId('finish').hidden = tool !== 'polygon';
     byId('finish').disabled = draft.length < 3;
-    byId('cancel-draft').hidden = draft.length === 0;
+    byId('cancel-draft').hidden = draft.length === 0 && tool !== 'place';
+    byId('place-center').hidden = tool !== 'place';
     byId('undo').disabled = histories.get(project.id).length === 0;
     byId('instruction').textContent = ({
         select: 'Jelölj ki egy falat, nyílászárót vagy bútort.',
         pan: 'Húzd a vásznat. Két ujjal nagyíthatsz.',
         wall: draft.length ? 'Jelöld ki a fal másik végpontját.' : 'Jelöld ki a fal első végpontját.',
         polygon: 'Jelöld ki sorban a bútor sarkait, majd zárd le a kontúrt.',
+        place: pendingFurniture ? `Jelöld ki a bútor helyét az alaprajzon. ${pendingFurniture.name}` : '',
     })[tool];
 }
 function setTool(next) {
     tool = next;
+    if (next !== 'place') pendingFurniture = null;
     draft = [];
     hover = null;
     toolState();
     draw();
 }
-function commit(change, before = structuredClone(project)) {
+function commit(change, before = structuredClone(project), refit = false) {
     const history = histories.get(project.id);
-    history.push(before);
+    history.push({before, refit});
     change();
     refresh();
 }
@@ -92,11 +101,14 @@ function undo() {
     const history = histories.get(project.id);
     if (!history.length) return;
     cancelGesture();
-    project = history.pop();
+    const {before, refit} = history.pop();
+    project = before;
     projects.set(project.id, project);
     selection = null;
+    if (tool === 'place') setTool('select');
     announce('Az előző állapot visszaállt.');
     refresh();
+    if (refit) fit();
 }
 function options(picker, records, current) {
     picker.replaceChildren(...records.map(({value, label}) => new Option(label, value, false, value === current)));
@@ -118,6 +130,18 @@ function refresh() {
         ({value: 'opening:' + o.id, label: (o.type === 'door' ? 'Ajtó ' : 'Ablak ') + (index + 1)})),
     ...variant().furniture.map(f => ({value: 'furniture:' + f.id, label: f.name}))],
     selection ? selection.kind + ':' + selection.id : '');
+    document.querySelector('[data-export="furniture"]').disabled = selection?.kind !== 'furniture';
+    const layout = variant(), list = byId('placement-warnings');
+    placementProblems = placementWarnings(project, [layout]).get(layout.id);
+    list.replaceChildren();
+    list.hidden = placementProblems.size === 0;
+    for (const item of layout.furniture) {
+        const warning = placementProblems.get(item.id);
+        if (!warning) continue;
+        const row = document.createElement('li');
+        row.append(button(`${item.name} – ${problemText(warning)}`, () => select('furniture', item.id)));
+        list.append(row);
+    }
     inspect();
     toolState();
     draw();
@@ -236,8 +260,9 @@ function openingInput(wall, opening, type = opening?.type) {
             selection = {kind: 'opening', id: item.id};
         });
     });
-    editor.append(input('Eltolás a fal elejétől (cm)', 'offset', cmValue(opening?.offset ?? 0), {min: 0}),
-        input('Szélesség (cm)', 'width', cmValue(opening?.width ?? Math.min(wallLength, type === 'door' ? 900 : 1200)), {min: .1}));
+    editor.append(input('Eltolás a fal elejétől (cm)', 'offset', cmValue(opening?.offset ?? 0), {min: 0, max: 3 * inputLimit}),
+        input('Szélesség (cm)', 'width', cmValue(opening?.width ?? Math.min(wallLength, type === 'door' ? 900 : 1200)),
+            {min: .1, max: 3 * inputLimit}));
     if (type === 'door') {
         const picker = document.createElement('select');
         picker.name = 'swing';
@@ -265,6 +290,7 @@ function contourFrom(text) {
     return result.map(p => point(p.x - min.x, p.y - min.y));
 }
 function scaledContour(points, width, height) {
+    if (width > coordinateLimit || height > coordinateLimit) throw new Error('A bútor befoglaló mérete túl nagy.');
     const size = bounds(points);
     const scaled = points.map(p => roundPoint(point(p.x * width / size.width, p.y * height / size.height)));
     if (!simplePolygon(scaled)) throw new Error('A megadott mérethez érvényes kontúr szükséges.');
@@ -370,10 +396,49 @@ function addWall(a, b, thickness = 200) {
 }
 function snap(p) {
     const existing = project.nodes.find(n => length(n, p) < 13 * camera.scale);
-    return existing ? point(existing.x, existing.y) : point(Math.round(p.x / 50) * 50, Math.round(p.y / 50) * 50);
+    return existing ? point(existing.x, existing.y) :
+        point(clampCoordinate(Math.round(p.x / 50) * 50), clampCoordinate(Math.round(p.y / 50) * 50));
+}
+function furnitureAt(position) {
+    const {width, height} = bounds(pendingFurniture.points);
+    return {...pendingFurniture, x: clampCoordinate(position.x - width / 2), y: clampCoordinate(position.y - height / 2), rotation: 0};
+}
+function placeFurniture(position) {
+    const item = {...furnitureAt(position), id: id('furniture')};
+    commit(() => {
+        variant().furniture.push(item);
+        selection = {kind: 'furniture', id: item.id};
+        setTool('select');
+    });
+    announce('A bútor elhelyezve.');
+}
+function applyImport(candidate, replace) {
+    cancelGesture();
+    if (candidate.type === 'furniture') {
+        selection = null;
+        pendingFurniture = candidate.furniture;
+        setTool('place');
+        refresh();
+        announce('A bútor elhelyezésre vár.');
+    } else if (replace) {
+        setTool('select');
+        const before = structuredClone(project);
+        commit(() => {
+            Object.assign(project, candidate.geometry);
+            selection = null;
+        }, before, true);
+        fit();
+        announce('A közös alaprajz cseréje megtörtént.');
+    } else {
+        const created = newProject(id('project'), candidate.name ?? 'Importált alaprajz');
+        Object.assign(created, candidate.project ?? candidate.geometry);
+        openNewProject(created);
+        announce('Az importált lakásprojekt elkészült.');
+    }
 }
 function addDraftPoint(p) {
-    if (tool === 'wall') {
+    if (tool === 'place') placeFurniture(p);
+    else if (tool === 'wall') {
         if (!draft.length) draft.push(snap(p));
         else if (addWall(draft[0], snap(p))) setTool('select');
     } else if (tool === 'polygon' && draft.length < 64) {
@@ -425,6 +490,11 @@ function switchProject(value) {
     setTool('select');
     refresh();
     fit();
+}
+function openNewProject(created) {
+    projects.set(created.id, created);
+    histories.set(created.id, []);
+    switchProject(created.id);
 }
 function copyVariant(name) {
     commit(() => {
@@ -498,8 +568,8 @@ function move(event) {
         gesture.item.x = Math.round(gesture.original.x + world.x - gesture.world.x);
         gesture.item.y = Math.round(gesture.original.y + world.y - gesture.world.y);
         if (Math.abs(gesture.item.x) > coordinateLimit || Math.abs(gesture.item.y) > coordinateLimit) restoreDrag();
-    } else if (draft.length) {
-        hover = snap(fromScreen(screen));
+    } else if (tool === 'place' || draft.length) {
+        hover = tool === 'place' ? fromScreen(screen) : snap(fromScreen(screen));
     } else return;
     draw();
 }
@@ -536,6 +606,7 @@ board.addEventListener('wheel', event => {
 projectPicker.addEventListener('change', () => switchProject(projectPicker.value));
 variantPicker.addEventListener('change', () => {
     cancelGesture();
+    if (tool === 'place') setTool('select');
     variantId = variantPicker.value;
     selection = null;
     refresh();
@@ -544,10 +615,7 @@ objectPicker.addEventListener('change', () => select(...objectPicker.value.split
 document.querySelectorAll('button[data-tool]').forEach(control =>
     control.addEventListener('click', () => setTool(control.dataset.tool)));
 byId('new-project').addEventListener('click', () => askName('Új lakásprojekt', '', name => {
-    const created = newProject(id('project'), name);
-    projects.set(created.id, created);
-    histories.set(created.id, []);
-    switchProject(created.id);
+    openNewProject(newProject(id('project'), name));
 }));
 byId('new-variant').addEventListener('click', () => askName('Berendezési változat másolása', variant().name + ' másolat', copyVariant));
 byId('cancel-name').addEventListener('click', () => byId('name-dialog').close('cancel'));
@@ -556,12 +624,14 @@ byId('new-furniture').addEventListener('click', () => furnitureInput());
 byId('undo').addEventListener('click', undo);
 byId('finish').addEventListener('click', finishPolygon);
 byId('cancel-draft').addEventListener('click', () => {
-    setTool(tool);
+    setTool(tool === 'place' ? 'select' : tool);
     inspect();
 });
+byId('place-center').addEventListener('click', () => placeFurniture(point(camera.x, camera.y)));
 byId('fit').addEventListener('click', fit);
 byId('zoom-in').addEventListener('click', () => zoom(1 / 1.25));
 byId('zoom-out').addEventListener('click', () => zoom(1.25));
 new ResizeObserver(draw).observe(board);
+bindFileControls({context: () => ({project, variant: variant(), item: getSelected()}), apply: applyImport, announce, makeId: id});
 refresh();
 fit();

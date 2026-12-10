@@ -11,6 +11,7 @@ const {offlineFixture, checkOffline, checkOfflineEditing} = require('./offline-i
 const offline = offlineFixture();
 const {checkMovePlans} = require('./move-plans.cjs');
 const {checkLakberendezo} = require('./lakberendezo.cjs');
+const {checkLakberendezoExchange} = require('./lakberendezo-exchange.cjs');
 const root = path.resolve(__dirname,'../inventory/src/main/resources');
 const types = {'.js':'text/javascript','.css':'text/css','.html':'text/html','.webmanifest':'application/manifest+json','.png':'image/png'};
 let expiredSession = false, fixtureUser = 'account-1';
@@ -665,6 +666,7 @@ async function checkBulkDownloads(browser, origin) {
         await browserChecks(browser, origin, '/otthontar');
         serverUnavailable = false; expiredSession = false; nextWorker = false;
         await checkLakberendezo(browser, origin + '/otthontar');
+        await checkLakberendezoExchange(browser, origin + '/otthontar');
         await checkBulkDownloads(browser, origin + '/otthontar');
         await checkOffline(browser, origin, offline);
         expiredSession = false;

@@ -23,6 +23,12 @@
         <label>Berendezési változat <select id="lakb-variant"></select></label>
         <button id="lakb-new-variant" type="button">Változat másolása</button>
     </section>
+    <div class="lakb-files" role="group" aria-label="JSON-fájlok">
+        <button id="lakb-import" type="button">JSON importálása</button>
+        <button data-export="floorPlan" type="button">Alaprajz letöltése</button>
+        <button data-export="furniture" type="button" disabled>Kijelölt bútor letöltése</button>
+        <button data-export="project" type="button">Teljes projekt letöltése</button>
+    </div>
     <div class="lakb-grid">
         <section class="lakb-panel lakb-drawing" aria-label="Alaprajz szerkesztése">
             <div class="lakb-toolbar" role="group" aria-label="Rajzeszközök">
@@ -31,6 +37,7 @@
                 <button type="button" data-tool="wall" aria-pressed="false">Fal rajzolása</button>
                 <button type="button" data-tool="polygon" aria-pressed="false">Bútor rajzolása</button>
                 <button id="lakb-finish" type="button" hidden>Kontúr lezárása</button>
+                <button id="lakb-place-center" type="button" hidden>Elhelyezés középre</button>
                 <button id="lakb-cancel-draft" type="button" hidden>Mégse</button>
                 <button id="lakb-undo" type="button" disabled>Visszavonás</button>
             </div>
@@ -53,10 +60,34 @@
                 <button id="lakb-new-wall" type="button">Fal méretekkel</button>
                 <button id="lakb-new-furniture" type="button">Téglalapbútor</button>
             </div>
+            <ul id="lakb-placement-warnings" class="lakb-warnings" aria-label="Elhelyezési figyelmeztetések" hidden></ul>
             <section id="lakb-fields" aria-label="A kijelölt elem adatai"></section>
         </aside>
     </div>
 </main>
+<dialog id="lakb-import-dialog" class="lakb" aria-labelledby="lakb-import-title">
+    <h2 id="lakb-import-title">JSON importálása</h2>
+    <label>JSON-fájl <input id="lakb-import-file" type="file" accept=".json,application/json"></label>
+    <p id="lakb-import-message" role="status"></p>
+    <div id="lakb-import-preview" hidden>
+        <svg id="lakb-import-board" role="img" aria-label="Import előnézete" preserveAspectRatio="none"></svg>
+        <label id="lakb-import-target-label">Alaprajz célja
+            <select id="lakb-import-target">
+                <option value="new">Új projekt</option>
+                <option value="replace">Aktuális alaprajz cseréje</option>
+            </select>
+        </label>
+        <div id="lakb-import-effect"></div>
+        <ul id="lakb-import-notes" class="lakb-warnings" aria-label="Ellenőrizendő forrásadatok" hidden></ul>
+        <label id="lakb-import-reviewed-label" hidden>
+            <input id="lakb-import-reviewed" type="checkbox"> Ellenőriztem a jelölt forrásadatokat.
+        </label>
+    </div>
+    <div class="lakb-dialog-actions">
+        <button id="lakb-import-cancel" type="button">Mégse</button>
+        <button id="lakb-import-apply" type="button" disabled>Importálás</button>
+    </div>
+</dialog>
 <dialog id="lakb-name-dialog" aria-labelledby="lakb-name-title">
     <form method="dialog">
         <h2 id="lakb-name-title"></h2>
