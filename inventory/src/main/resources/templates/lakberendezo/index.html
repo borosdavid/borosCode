@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="hu" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#183d33">
+    <title>Lakberendező · Otthontár</title>
+    <link rel="stylesheet" th:href="@{/inventory.css}">
+    <link rel="stylesheet" th:href="@{/lakberendezo/editor.css}">
+    <script type="module" th:src="@{/lakberendezo/editor.js}"></script>
+</head>
+<body class="workspace lakb-workspace">
+<a class="skip-link" href="#content">Ugrás a tartalomra</a>
+<header th:replace="~{layout :: header}"></header>
+<main id="content" class="workspace-main lakb" tabindex="-1">
+    <header class="lakb-heading">
+        <h1>Lakberendező</h1>
+        <p>A próba szerkesztései a megnyitott lapon maradnak.</p>
+    </header>
+    <section class="lakb-projects" aria-label="Projektek és berendezések">
+        <label>Lakásprojekt <select id="lakb-project"></select></label>
+        <button id="lakb-new-project" type="button">Új projekt</button>
+        <label>Berendezési változat <select id="lakb-variant"></select></label>
+        <button id="lakb-new-variant" type="button">Változat másolása</button>
+    </section>
+    <div class="lakb-grid">
+        <section class="lakb-panel lakb-drawing" aria-label="Alaprajz szerkesztése">
+            <div class="lakb-toolbar" role="group" aria-label="Rajzeszközök">
+                <button type="button" data-tool="select" aria-pressed="true">Kijelölés</button>
+                <button type="button" data-tool="pan" aria-pressed="false">Vászonmozgatás</button>
+                <button type="button" data-tool="wall" aria-pressed="false">Fal rajzolása</button>
+                <button type="button" data-tool="polygon" aria-pressed="false">Bútor rajzolása</button>
+                <button id="lakb-finish" type="button" hidden>Kontúr lezárása</button>
+                <button id="lakb-cancel-draft" type="button" hidden>Mégse</button>
+                <button id="lakb-undo" type="button" disabled>Visszavonás</button>
+            </div>
+            <p id="lakb-instruction">Jelölj ki egy falat, nyílászárót vagy bútort.</p>
+            <div class="lakb-board">
+                <svg id="lakb-board" role="group" aria-label="Méretarányos alaprajz"
+                    preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg"></svg>
+                <div class="lakb-zoom" role="group" aria-label="Nagyítás">
+                    <button id="lakb-zoom-out" type="button" aria-label="Kicsinyítés">−</button>
+                    <button id="lakb-fit" type="button">Illesztés</button>
+                    <button id="lakb-zoom-in" type="button" aria-label="Nagyítás">+</button>
+                </div>
+            </div>
+            <p id="lakb-status" role="status"></p>
+        </section>
+        <aside class="lakb-panel lakb-inspector" aria-label="Elemek és méretek">
+            <h2>Elemek és méretek</h2>
+            <label>Kijelölt elem <select id="lakb-object"></select></label>
+            <div class="lakb-add">
+                <button id="lakb-new-wall" type="button">Fal méretekkel</button>
+                <button id="lakb-new-furniture" type="button">Téglalapbútor</button>
+            </div>
+            <section id="lakb-fields" aria-label="A kijelölt elem adatai"></section>
+        </aside>
+    </div>
+</main>
+<dialog id="lakb-name-dialog" aria-labelledby="lakb-name-title">
+    <form method="dialog">
+        <h2 id="lakb-name-title"></h2>
+        <label>Név <input name="name" required maxlength="80"></label>
+        <div class="lakb-dialog-actions">
+            <button type="button" id="lakb-cancel-name">Mégse</button>
+            <button type="submit" value="confirm">Létrehozás</button>
+        </div>
+    </form>
+</dialog>
+<dialog id="lakb-scope-dialog" aria-labelledby="lakb-scope-title">
+    <form method="dialog">
+        <h2 id="lakb-scope-title">Mely változatokban módosítsuk?</h2>
+        <p>Ez a bútor több berendezési változatban is szerepel.</p>
+        <div class="lakb-dialog-actions">
+            <button value="cancel">Mégse</button>
+            <button value="current">Csak ebben</button>
+            <button value="all">Minden érintett változatban</button>
+        </div>
+    </form>
+</dialog>
+</body>
+</html>

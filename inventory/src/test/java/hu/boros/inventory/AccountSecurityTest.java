@@ -25,7 +25,13 @@ import org.springframework.web.servlet.config.annotation.EnableWebMvc;
 class AccountSecurityTest {
   @Configuration
   @EnableWebMvc
-  @Import({AccountSecurity.class, AccountPasswords.class, AccountPages.class, Endpoints.class})
+  @Import({
+    AccountSecurity.class,
+    AccountPasswords.class,
+    AccountPages.class,
+    LakberendezoWeb.class,
+    Endpoints.class
+  })
   static class TestApp {
     @Bean
     AccountRepository accounts() {
@@ -99,6 +105,23 @@ class AccountSecurityTest {
           .andExpect(content().contentTypeCompatibleWith("application/json"));
     mvc.perform(get("/leltar")).andExpect(status().isFound()).andExpect(redirectedUrl("/login"));
     mvc.perform(post("/api/items")).andExpect(status().isUnauthorized());
+  }
+
+  @Test
+  void protectsLakberendezoAndDisablesCachingForTheEditor() throws Exception {
+    mvc.perform(get("/lakberendezo/"))
+        .andExpect(status().isFound())
+        .andExpect(redirectedUrl("/login"));
+
+    var session = login("alice");
+    mvc.perform(get("/lakberendezo").session(session))
+        .andExpect(status().isFound())
+        .andExpect(redirectedUrl("/lakberendezo/"));
+    mvc.perform(get("/lakberendezo/").session(session))
+        .andExpect(status().isOk())
+        .andExpect(header().string("Cache-Control", "no-store"))
+        .andExpect(view().name("lakberendezo/index"))
+        .andExpect(model().attribute("lakberendezoActive", true));
   }
 
   @Test

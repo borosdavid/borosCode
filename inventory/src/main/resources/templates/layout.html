@@ -13,6 +13,8 @@
         <a th:href="@{/leltar/naptar}">Naptár</a>
         <a th:href="@{/leltar/beallitasok}">Beállítások</a>
         <a th:href="@{/leltar/lomtar}">Lomtár</a>
+        <a th:unless="${offlineShell}" th:href="@{/lakberendezo/}"
+           th:attr="aria-current=${lakberendezoActive} ? 'page' : null">Lakberendező</a>
     </nav>
     <form th:unless="${offlineShell}" th:action="@{/logout}" method="post" id="logout-form">
         <button class="sign-out">Kijelentkezés</button>
