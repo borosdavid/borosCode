@@ -1056,6 +1056,7 @@ async function showInventory(target, status) {
                 try { await OfflineInventoryStore.authorize(account.id); }
                 catch (error) {
                     if (document.body.dataset.authMode !== 'central') throw error;
+                    if (error.freshLogin) AccountAuth.expired();
                     setOfflineStatus('Az offline másolat zárolva maradt. ' + error.message);
                 }
                 entries = await OfflineOutbox.read();
@@ -1145,6 +1146,14 @@ if (!OfflineInventory.enabled) {
 }
 document.querySelector('#logout-form')?.addEventListener('submit',event=>{
     if(dirty()&&!confirm('A nyitott, még nem mentett módosítások és fotók elvesznek. Biztosan kijelentkezel?'))event.preventDefault();
+});
+document.querySelector('#offline-lock')?.addEventListener('click', async () => {
+    if (!OfflineInventoryStore.owner()) return;
+    if (dirty() && !confirm('A megnyitott adatlap még nincs mentve. Zárolod a helyi leltárt?')) return;
+    try {
+        await window.OthOffline.lock();
+        if (availability !== 'locked') await showInventory('locked');
+    } catch (error) { warn(error); }
 });
 document.addEventListener('otthontar-reauthenticated',()=>{
     if (content.querySelector('#itemform')) confirmChange('Újra bejelentkeztél. A piszkozat megmaradt. A mentéshez nyomd meg újra a Mentés gombot.');

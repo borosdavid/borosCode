@@ -43,7 +43,8 @@ async function fixturePage(filename, prefix, shell) {
     const read = name => fs.readFile(path.join(root, 'templates', name + '.html'), 'utf8');
     let html = await read(filename);
     if (filename === 'inventory/index' || filename.startsWith('calendar/') || filename === 'lakberendezo/index') {
-        let header = (await read('layout')).match(/<header[\s\S]+?<\/header>/)[0];
+        let header = (await read('layout')).match(/<header[\s\S]+?<\/header>/)[0]
+            .replace(/<button[^>]+id="offline-lock"[^>]*>[^<]*<\/button>/, '');
         if (shell) header = header.replace(/<form[\s\S]+?<\/form>/, '')
             .replace(/<a th:unless="\$\{offlineShell}[^>]*>Lakberendező<\/a>/, '');
         html = html.replace(/<header th:replace="[^"]*"><\/header>/, header)

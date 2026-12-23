@@ -46,8 +46,13 @@ export async function openOnline(expected) {
         async function unlockAndMigrate() {
             await assertLegacyOwner(root, expected);
             await instance.openOnline({sessionUrl, keyUrl, fetcher:async (url, options) => {
-                return fetch(url, {...options, signal:AbortSignal.timeout(8000),
+                const response = await fetch(url, {...options, signal:AbortSignal.timeout(8000),
                     headers:{...options.headers, 'X-Otthontar-User':expected, 'X-Otthontar-Request':'1'}});
+                if (options.method === 'POST' && response.status === 403) {
+                    throw Object.assign(new Error('Az offline másolathoz friss BorosCode-belépés szükséges.'),
+                        {freshLogin:true});
+                }
+                return response;
             }});
             if (epoch !== generation) throw new Error('A helyi bejelentkezés megszakadt.');
             await migrateInventory(instance, root, expected);

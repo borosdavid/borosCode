@@ -19,6 +19,7 @@
     <form th:unless="${offlineShell}" th:action="@{/logout}" method="post" id="logout-form">
         <button class="sign-out">Kijelentkezés</button>
     </form>
+    <button th:if="${offlineShell and centralAuth}" type="button" class="sign-out" id="offline-lock">Helyi leltár zárolása</button>
 </header>
 </body>
 </html>
