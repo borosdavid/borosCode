@@ -81,7 +81,8 @@ class CentralAccountSecurity {
       @Value("${server.servlet.session.cookie.name}") String cookie,
       @Value("${app.security.central-test-opt-in:false}") boolean testOptIn)
       throws Exception {
-    if (!testOptIn || !"/otthontar".equals(context)
+    if (!testOptIn
+        || !"/otthontar".equals(context)
         || !"https://boroscode.com".equals(origin)
         || !SETTINGS.cookieName().equals(cookie))
       throw new IllegalStateException("Development opt-in and exact OTH configuration required.");
@@ -120,7 +121,8 @@ class CentralAccountSecurity {
                     .loginPage("/login")
                     .authorizationEndpoint(
                         endpoint ->
-                            endpoint.authorizationRequestResolver(OidcSupport.resolver(registrations)))
+                            endpoint.authorizationRequestResolver(
+                                OidcSupport.resolver(registrations)))
                     .userInfoEndpoint(
                         endpoint ->
                             endpoint.oidcUserService(
@@ -137,7 +139,8 @@ class CentralAccountSecurity {
                         })
                     .failureUrl("/login?error"))
         .oidcLogout(
-            logout -> logout.backChannel(org.springframework.security.config.Customizer.withDefaults()))
+            logout ->
+                logout.backChannel(org.springframework.security.config.Customizer.withDefaults()))
         .logout(
             logout ->
                 logout
