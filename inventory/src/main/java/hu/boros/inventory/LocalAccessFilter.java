@@ -24,6 +24,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
 public class LocalAccessFilter extends OncePerRequestFilter {
   private final URI publicOrigin;
   private final String proxyForwardedHost;
+  private final boolean centralAuth;
 
   public LocalAccessFilter() {
     this("", true, "127.0.0.1");
@@ -33,12 +34,19 @@ public class LocalAccessFilter extends OncePerRequestFilter {
     this(origin, secureCookie, bind, "");
   }
 
+  public LocalAccessFilter(
+      String origin, boolean secureCookie, String bind, String proxyForwardedHost) {
+    this(origin, secureCookie, bind, proxyForwardedHost, false);
+  }
+
   @Autowired
   public LocalAccessFilter(
       @Value("${app.security.public-origin:}") String origin,
       @Value("${server.servlet.session.cookie.secure:true}") boolean secureCookie,
       @Value("${server.address:127.0.0.1}") String bind,
-      @Value("${app.security.proxy-forwarded-host:}") String proxyForwardedHost) {
+      @Value("${app.security.proxy-forwarded-host:}") String proxyForwardedHost,
+      @Value("${app.security.central-auth:false}") boolean centralAuth) {
+    this.centralAuth = centralAuth;
     publicOrigin = origin.isBlank() ? null : URI.create(origin);
     this.proxyForwardedHost = proxyForwardedHost;
     if (publicOrigin != null
@@ -97,6 +105,9 @@ public class LocalAccessFilter extends OncePerRequestFilter {
         || path.startsWith("/leltar")
         || AccountSecurity.lakberendezoPage(request)
         || path.startsWith("/auth/")
+        || path.startsWith("/login/oauth2/")
+        || path.startsWith("/oauth2/")
+        || path.startsWith("/logout/connect/")
         || path.equals("/login")
         || path.equals("/logout")
         || path.equals("/sw.js")) {
@@ -120,8 +131,13 @@ public class LocalAccessFilter extends OncePerRequestFilter {
                     && proxyForwardedHost.equalsIgnoreCase(forwardedHost)))
             && (request.getHeader("Host").equalsIgnoreCase(publicOrigin.getHost())
                 || request.getHeader("Host").equalsIgnoreCase(publicOrigin.getHost() + ":443"));
+    boolean oidcCallback =
+        centralAuth
+            && trustedProxy
+            && "GET".equals(request.getMethod())
+            && "/login/oauth2/code/boroscode".equals(path);
     if ((!trustedProxy && (forwarded || !local))
-        || "cross-site".equals(request.getHeader("Sec-Fetch-Site"))) {
+        || ("cross-site".equals(request.getHeader("Sec-Fetch-Site")) && !oidcCallback)) {
       response.sendError(403, "Remote access is not configured. Use the local application.");
       return;
     }

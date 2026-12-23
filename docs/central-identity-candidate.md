@@ -1,0 +1,7 @@
+# Central OIDC development candidate (NOT ready for production)
+
+This isolated branch adds an opt-in `oth-oidc` server profile using the pinned Auth Common 0.1.0 source (418c506e25018692ca041eaf62abd7d01db39a68). Install the shared Maven package first with Boot 4.1.2. CI needs the read-only AUTH_COMMON_READ_TOKEN repository Actions secret, never a secret committed here. Local build needs the same pinned source installed. The central principal preserves the existing application UUID, checks mapped account and role freshness, and uses the existing API UUID/CSRF checks. Legacy form login remains the default rollback profile only. Existing shared inventory and planner routes use the same local identity, no second client.
+
+Do not deploy/activate in production: this is a backend and login-page candidate. The existing offline database has plaintext drafts/thumbnails; its safe encrypted migration, same-owner recovery, multi-tab locking, OIDC reauth without losing open drafts, targeted planner return, Worker exact callback/cookie/IdP redirect/backchannel routing, physical devices, verified backup/restore and controlled real IdP client configuration remain mandatory. No production secrets or mapping values are included.
+
+The backend additionally requires `app.security.central-test-opt-in=true` for a controlled development trial; do not set it in the live environment until all release gates are implemented and verified.

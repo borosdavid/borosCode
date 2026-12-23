@@ -15,7 +15,7 @@
     <script defer th:src="@{/pwa.js}"></script>
     <script defer th:src="@{/leltar/assets/calendar.js}"></script>
 </head>
-<body class="workspace" th:attr="data-app-root=@{/}">
+<body class="workspace" th:attr="data-app-root=@{/},data-auth-mode=${centralAuth} ? 'central' : 'legacy'">
 <a class="skip-link" href="#content">Ugrás a tartalomra</a>
 <header th:replace="~{layout :: header}"></header>
 <main id="content" class="workspace-main calendar" tabindex="-1">

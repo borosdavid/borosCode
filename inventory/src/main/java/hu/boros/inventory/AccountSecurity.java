@@ -69,6 +69,7 @@ public class AccountSecurity {
   }
 
   @Bean
+  @Profile("!oth-oidc")
   SecurityFilterChain accountFilterChain(
       HttpSecurity http, AccountRepository accounts, AuthenticationProvider provider)
       throws Exception {
@@ -157,7 +158,7 @@ public class AccountSecurity {
     return http.build();
   }
 
-  static final class LoginUser implements UserDetails, CredentialsContainer, Serializable {
+  static class LoginUser implements UserDetails, CredentialsContainer, Serializable {
     final String id;
     final String username;
     final long version;

@@ -17,7 +17,7 @@
     <script defer th:src="@{/leltar/assets/offline-inventory.js}"></script>
     <script defer th:src="@{/inventory.js}"></script>
 </head>
-<body class="workspace" th:attr="data-app-root=@{/},data-offline-shell=${offlineShell},data-upload-limit-mib=${uploadLimitMiB},data-photo-batch-limit-mib=${photoBatchLimitMiB}">
+<body class="workspace" th:attr="data-app-root=@{/},data-auth-mode=${centralAuth} ? 'central' : 'legacy',data-offline-shell=${offlineShell},data-upload-limit-mib=${uploadLimitMiB},data-photo-batch-limit-mib=${photoBatchLimitMiB}">
 <a class="skip-link" href="#content">Ugrás a tartalomra</a>
 <header th:replace="~{layout :: header}"></header>
 <main class="workspace-main">

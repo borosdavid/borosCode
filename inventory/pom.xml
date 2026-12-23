@@ -2,6 +2,7 @@
   <parent><groupId>hu.boros</groupId><artifactId>otthon</artifactId><version>1.0.0</version></parent>
   <artifactId>inventory</artifactId>
   <dependencies>
+    <dependency><groupId>hu.boroscode</groupId><artifactId>auth-spring</artifactId><version>0.1.0</version></dependency>
     <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-webmvc</artifactId></dependency>
     <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-actuator</artifactId></dependency>
     <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-data-jpa</artifactId></dependency>

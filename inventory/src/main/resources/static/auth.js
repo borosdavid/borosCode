@@ -3,7 +3,8 @@ window.AccountAuth = (() => {
     // Never persist a password or session credential in localStorage/IndexedDB.
     const appRoot = document.body.dataset.appRoot || '/';
     const url = path => appRoot + path;
-    const {lakbOwner, lakbUsername} = document.body.dataset;
+    const {lakbOwner, lakbUsername, authMode} = document.body.dataset;
+    const central = authMode === 'central';
     let account = lakbOwner ? {id: lakbOwner, username: lakbUsername} : null;
     const offlineOwner = 'otthontar-offline-owner:' + appRoot;
     function lockOffline(unlessOwner) {
@@ -19,20 +20,24 @@ window.AccountAuth = (() => {
     dialog.innerHTML = '<form><h2 id="reauth-title">Újbóli bejelentkezés</h2>' +
         (lakbOwner ? '<p>A nyitott terv ezen a lapon megmarad.</p>' :
             '<p>A nyitott piszkozat és a fotók ezen a lapon megmaradnak. Belépés után ismét nyomd meg a Mentés gombot.</p>') +
-        '<label>Felhasználónév<input name="username" autocomplete="username" maxlength="64" required></label>' +
-        '<label>Jelszó<input name="password" type="password" autocomplete="current-password" required></label>' +
-        '<p role="alert" data-error></p><button class="primary">Bejelentkezés</button>' +
+        (central ? '<p>Jelentkezz be egy új lapon, majd térj vissza ide. A nyitott piszkozat megmarad.</p><a data-central-login target="_blank" rel="noopener noreferrer">Belépés BorosCode-fiókkal</a>' :
+            '<label>Felhasználónév<input name="username" autocomplete="username" maxlength="64" required></label>' +
+            '<label>Jelszó<input name="password" type="password" autocomplete="current-password" required></label>') +
+        '<p role="alert" data-error></p><button class="primary">'+(central?'Belépés ellenőrzése':'Bejelentkezés')+'</button>' +
         '<button type="button" data-close>Mégse</button></form>';
     document.body.append(dialog);
     const form = dialog.querySelector('form');
     const error = dialog.querySelector('[data-error]');
+    if (central) dialog.querySelector('[data-central-login]').href = url('oauth2/authorization/boroscode?fresh=1');
     dialog.querySelector('[data-close]').onclick = () => dialog.close();
-    dialog.addEventListener('close', () => { form.elements.password.value = ''; });
+    dialog.addEventListener('close', () => { if (!central) form.elements.password.value = ''; });
 
     function expired() {
         error.textContent = '';
-        form.elements.username.value = account?.username || '';
-        form.elements.username.readOnly = !!account;
+        if (!central) {
+            form.elements.username.value = account?.username || '';
+            form.elements.username.readOnly = !!account;
+        }
         if (!dialog.open) dialog.showModal();
     }
     async function session({signal, interactive = true} = {}) {
@@ -45,7 +50,7 @@ window.AccountAuth = (() => {
             throw error;
         }
         const current = await response.json();
-        if (!current?.id) throw new Error('Nem sikerült ellenőrizni a bejelentkezést.');
+        if (!current?.id || (central && current.authMode !== 'central')) throw new Error('Nem sikerült ellenőrizni a bejelentkezést.');
         return current;
     }
     async function init(options) {
@@ -71,6 +76,12 @@ window.AccountAuth = (() => {
         const button = form.querySelector('button');
         button.disabled = true;
         try {
+            if (central) {
+                await init({interactive:false});
+                dialog.close();
+                document.dispatchEvent(new Event('otthontar-reauthenticated'));
+                return;
+            }
             const tokenResponse = await fetch(url('auth/csrf'), {cache:'no-store', credentials:'same-origin'});
             if (!tokenResponse.ok) throw new Error('A bejelentkezés most nem érhető el.');
             const csrf = await tokenResponse.json();
@@ -82,7 +93,7 @@ window.AccountAuth = (() => {
             dialog.close();
             document.dispatchEvent(new Event('otthontar-reauthenticated'));
         } catch (failure) { error.textContent = failure.message; }
-        finally { form.elements.password.value = ''; button.disabled = false; }
+        finally { if (!central) form.elements.password.value = ''; button.disabled = false; }
     };
     async function api(path, options) {
         const writing = options?.method && !['GET','HEAD','OPTIONS'].includes(options.method.toUpperCase());

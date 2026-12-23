@@ -10,7 +10,7 @@
     <script defer th:src="@{/auth.js}"></script>
     <script type="module" th:src="@{/lakberendezo/editor.js}"></script>
 </head>
-<body class="workspace lakb-workspace" th:attr="data-app-root=@{/},data-lakb-owner=${lakbOwner},data-lakb-username=${lakbUsername}">
+<body class="workspace lakb-workspace" th:attr="data-app-root=@{/},data-auth-mode=${centralAuth} ? 'central' : 'legacy',data-lakb-owner=${lakbOwner},data-lakb-username=${lakbUsername}">
 <a class="skip-link" href="#content">Ugrás a tartalomra</a>
 <header th:replace="~{layout :: header}"></header>
 <main id="content" class="workspace-main lakb" tabindex="-1">
