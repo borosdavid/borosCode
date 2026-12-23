@@ -228,6 +228,31 @@ class PersistenceIT {
   }
 
   @Test
+  void centralMappingPreservesAccountAndRejectsDuplicateOrDisabled() {
+    var repository = context.getBean(AccountRepository.class);
+    var links = context.getBean(CentralIdentityLinks.class);
+    var first = repository.saveAndFlush(new AccountEntity("central-test-first", "fixture"));
+    var second = repository.saveAndFlush(new AccountEntity("central-test-second", "fixture"));
+    String subject = UUID.randomUUID().toString();
+    links.link(first.id, subject);
+    assertEquals(first.id, links.resolve(CentralIdentityLinks.ISSUER, subject).orElseThrow().id);
+    assertTrue(links.resolve("https://other.invalid/realms/boroscode", subject).isEmpty());
+    assertTrue(links.resolve(CentralIdentityLinks.ISSUER, first.username).isEmpty());
+    assertThrows(
+        org.springframework.dao.DataIntegrityViolationException.class,
+        () -> links.link(second.id, subject));
+    assertThrows(
+        org.springframework.dao.DataIntegrityViolationException.class,
+        () -> links.link(first.id, UUID.randomUUID().toString()));
+    assertEquals(first.id, links.resolve(CentralIdentityLinks.ISSUER, subject).orElseThrow().id);
+    var current = repository.findById(first.id).orElseThrow();
+    current.enabled = false;
+    repository.saveAndFlush(current);
+    assertTrue(links.resolve(CentralIdentityLinks.ISSUER, subject).isEmpty());
+    assertThrows(IllegalArgumentException.class, () -> links.link(first.id, subject));
+  }
+
+  @Test
   void preservesLegacyRowsJsonContractsOrderingAndSchema() throws Exception {
     assertEquals(originalSchema, schema());
     var listed = get("/api/items?trash=false");

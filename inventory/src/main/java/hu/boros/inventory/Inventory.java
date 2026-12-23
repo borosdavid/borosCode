@@ -12,6 +12,10 @@ public class Inventory {
       AccountTool.run(java.util.Arrays.copyOfRange(args, 1, args.length));
       return;
     }
+    if (args.length > 0 && args[0].equals("central-identity")) {
+      CentralIdentityTool.run(java.util.Arrays.copyOfRange(args, 1, args.length));
+      return;
+    }
     SpringApplication.run(Inventory.class, args);
   }
 }
