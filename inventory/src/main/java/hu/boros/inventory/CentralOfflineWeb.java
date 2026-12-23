@@ -55,9 +55,12 @@ class CentralOfflineWeb {
             Map.of(
                 "account",
                 AuthIdentity.account(CentralIdentityLinks.ISSUER, user.getIdToken().getSubject()),
-                "authTime", user.getIdToken().getAuthenticatedAt().getEpochSecond(),
-                "csrfHeader", csrf.getHeaderName(),
-                "csrfToken", csrf.getToken()));
+                "authTime",
+                user.getIdToken().getAuthenticatedAt().getEpochSecond(),
+                "csrfHeader",
+                csrf.getHeaderName(),
+                "csrfToken",
+                csrf.getToken()));
   }
 
   record Device(String device) {}
