@@ -35,6 +35,7 @@ const server = http.createServer(async (req, res) => {
             if (route.endsWith('/access')) return json(200, {account:account(), authTime, csrfHeader:'X-CSRF-TOKEN', csrfToken:'test'});
             assert.equal(req.method, 'POST');
             assert.equal(req.headers['x-csrf-token'], 'test');
+            assert.equal(req.headers['x-otthontar-request'], '1');
             let raw = '';
             for await (const chunk of req) raw += chunk;
             keys++;
@@ -90,6 +91,24 @@ const server = http.createServer(async (req, res) => {
         assert.equal(await first.evaluate(async owner => (await OfflineInventoryStore.pending(owner)).length, owner), 4);
         await first.evaluate(() => OfflineInventoryStore.lock());
         await second.waitForFunction(() => OfflineInventoryStore.owner() === null);
+        assert.equal(await first.evaluate(async issuer => {
+            const database = await new Promise((ok, fail) => {
+                const query = indexedDB.open('boroscode-offline-v1:otthontar:' + issuer);
+                query.onsuccess = () => ok(query.result);
+                query.onerror = () => fail(query.error);
+            });
+            try {
+                const request = q => new Promise((ok, fail) => {
+                    q.onsuccess = () => ok(q.result); q.onerror = () => fail(q.error);
+                });
+                const tx = database.transaction(['state', 'records']);
+                const [state, records] = await Promise.all([
+                    request(tx.objectStore('state').get('current')),
+                    request(tx.objectStore('records').getAll())
+                ]);
+                return state.grant === undefined && records.length > 1 && records.every(record => record.chunks.length > 0);
+            } finally { database.close(); }
+        }, issuer), true, 'Logout removed the grant and preserved ciphertext');
         await context.setOffline(true);
         await assert.rejects(second.evaluate(() => OfflineInventoryStore.resume()), /Fresh online login required/);
         await context.setOffline(false);

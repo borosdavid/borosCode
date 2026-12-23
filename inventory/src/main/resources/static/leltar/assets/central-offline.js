@@ -47,7 +47,7 @@ export async function openOnline(expected) {
             await assertLegacyOwner(root, expected);
             await instance.openOnline({sessionUrl, keyUrl, fetcher:async (url, options) => {
                 return fetch(url, {...options, signal:AbortSignal.timeout(8000),
-                    headers:{...options.headers, 'X-Otthontar-User':expected}});
+                    headers:{...options.headers, 'X-Otthontar-User':expected, 'X-Otthontar-Request':'1'}});
             }});
             if (epoch !== generation) throw new Error('A helyi bejelentkezés megszakadt.');
             await migrateInventory(instance, root, expected);

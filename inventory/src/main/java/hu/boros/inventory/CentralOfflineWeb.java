@@ -47,12 +47,14 @@ class CentralOfflineWeb {
       @RequestHeader("X-Otthontar-User") String account,
       CsrfToken csrf) {
     var user = matching(authentication, account);
-    if (user == null) return ResponseEntity.status(403).cacheControl(CacheControl.noStore()).build();
+    if (user == null)
+      return ResponseEntity.status(403).cacheControl(CacheControl.noStore()).build();
     return ResponseEntity.ok()
         .cacheControl(CacheControl.noStore())
         .body(
             Map.of(
-                "account", AuthIdentity.account(CentralIdentityLinks.ISSUER, user.getSubject()),
+                "account",
+                AuthIdentity.account(CentralIdentityLinks.ISSUER, user.getIdToken().getSubject()),
                 "authTime", user.getIdToken().getAuthenticatedAt().getEpochSecond(),
                 "csrfHeader", csrf.getHeaderName(),
                 "csrfToken", csrf.getToken()));
@@ -67,7 +69,8 @@ class CentralOfflineWeb {
       @RequestBody Device request) {
     if (matching(authentication, account) == null)
       return ResponseEntity.status(403).cacheControl(CacheControl.noStore()).build();
-    if (!allowIssue()) return ResponseEntity.status(429).cacheControl(CacheControl.noStore()).build();
+    if (!allowIssue())
+      return ResponseEntity.status(429).cacheControl(CacheControl.noStore()).build();
     return issuer.issue(authentication, request.device());
   }
 
