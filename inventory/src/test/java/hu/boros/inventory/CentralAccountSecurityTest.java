@@ -1,7 +1,6 @@
 package hu.boros.inventory;
 
 import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.Mockito.*;
 
 import java.time.Instant;
 import java.util.*;
@@ -27,11 +26,21 @@ class CentralAccountSecurityTest {
     return new DefaultOidcUser(List.of(new SimpleGrantedAuthority("ROLE_USER")), id);
   }
 
+  private static CentralIdentityLinks links(AccountEntity account) {
+    return new CentralIdentityLinks(null, null) {
+      @Override
+      public Optional<AccountEntity> resolve(String issuer, String subject) {
+        assertEquals(ISSUER, issuer);
+        assertEquals("fixture-subject", subject);
+        return Optional.ofNullable(account);
+      }
+    };
+  }
+
   @Test
   void preservesExistingUuidAndRejectsUnmappedOrWrongClient() {
-    var links = mock(CentralIdentityLinks.class);
     var account = new AccountEntity("fixture", "fixture");
-    when(links.resolve(ISSUER, "fixture-subject")).thenReturn(Optional.of(account));
+    var links = links(account);
     var principal =
         CentralAccountSecurity.mapped(
             user(ISSUER, "otthontar", "owner", NOW.minusSeconds(5)), links, NOW);
@@ -60,11 +69,10 @@ class CentralAccountSecurityTest {
         () ->
             CentralAccountSecurity.mapped(
                 user(ISSUER, "otthontar", "owner", NOW.minusSeconds(240)), links, NOW));
-    when(links.resolve(ISSUER, "fixture-subject")).thenReturn(Optional.empty());
     assertThrows(
         OAuth2AuthenticationException.class,
         () ->
             CentralAccountSecurity.mapped(
-                user(ISSUER, "otthontar", "owner", NOW.minusSeconds(5)), links, NOW));
+                user(ISSUER, "otthontar", "owner", NOW.minusSeconds(5)), links(null), NOW));
   }
 }
