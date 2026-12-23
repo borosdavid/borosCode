@@ -56,7 +56,7 @@ jobs:
           token: ${{ secrets.AUTH_COMMON_READ_TOKEN }}
           persist-credentials: false
       - name: Install pinned Auth Common
-        run: mvn -B -ntp -f .auth-common-ci/pom.xml -pl auth-spring -am -Dspring-boot.version=4.1.2 install
+        run: mvn -B -ntp -f .auth-common-ci/pom.xml -pl auth-offline-server -am -Dspring-boot.version=4.1.2 install
       - name: Run Java and MySQL integration tests
         env:
           MYSQL_TEST_PORT: ${{ job.services.mysql.ports['3306'] }}
@@ -155,6 +155,18 @@ jobs:
       - if: runner.os == 'Linux'
         run: npm exec --prefix tests -- playwright-core install --with-deps --only-shell chromium
       - run: npm test --prefix tests
+      - name: Checkout pinned offline browser library
+        if: runner.os == 'Linux'
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          repository: borosdavid/boroscode-auth-common
+          ref: 418c506e25018692ca041eaf62abd7d01db39a68
+          path: .auth-common-ci
+          token: ${{ secrets.AUTH_COMMON_READ_TOKEN }}
+          persist-credentials: false
+      - name: Verify the encrypted Otthontár migration
+        if: runner.os == 'Linux'
+        run: node tests/central-offline.cjs
 
 
   ubuntu-backup:

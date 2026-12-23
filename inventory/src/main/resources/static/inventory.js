@@ -1023,7 +1023,7 @@ async function showInventory(target, status) {
     OfflineOutbox.connection(target === 'online');
     if (target === 'locked') {
         availability = target;
-        OfflineInventoryStore.lock();
+        if (OfflineInventoryStore.owner()) OfflineInventoryStore.lock();
         const syncDialog = document.querySelector('#sync-dialog');
         if (syncDialog.open) syncDialog.close();
         drawOutbox();
@@ -1053,7 +1053,11 @@ async function showInventory(target, status) {
         try {
             const account = await AccountAuth.init({signal});
             if (OfflineInventory.enabled) {
-                OfflineInventoryStore.authorize(account.id);
+                try { await OfflineInventoryStore.authorize(account.id); }
+                catch (error) {
+                    if (document.body.dataset.authMode !== 'central') throw error;
+                    setOfflineStatus('Az offline másolat zárolva maradt. ' + error.message);
+                }
                 entries = await OfflineOutbox.read();
             }
             const [locations, choices, view] = await Promise.all([
@@ -1069,6 +1073,7 @@ async function showInventory(target, status) {
             throw error;
         }
     } else {
+        await OfflineInventoryStore.resume().catch(() => null);
         entries = await OfflineOutbox.read();
         data = await OfflineInventory.read(query);
         if (data && !lists.has(page)) data.rows = null;

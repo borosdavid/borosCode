@@ -3,10 +3,12 @@
 window.OfflineInventoryStore = (() => {
     const root = document.body.dataset.appRoot || '/';
     const ownerKey = 'otthontar-offline-owner:' + root;
+    const central = document.body.dataset.authMode === 'central';
+    const centralStore = () => window.OthOffline.module();
     const stores = ['state', 'items', 'thumbnails'];
     const metadataVersion = 2;
     const leaseDuration = 120000;
-    const request = query => new Promise((resolve, reject) => {
+    const request = query => query instanceof Promise ? query : new Promise((resolve, reject) => {
         query.onsuccess = () => resolve(query.result);
         query.onerror = () => reject(query.error);
     });
@@ -36,6 +38,7 @@ window.OfflineInventoryStore = (() => {
     }
 
     async function run(names, mode, callback) {
+        if (central) return (await centralStore()).run(names, mode, callback);
         const transaction = (await open()).transaction(names, mode);
         const tables = Object.fromEntries(names.map(name => [name, transaction.objectStore(name)]));
         const committed = new Promise((resolve, reject) => {
@@ -50,6 +53,7 @@ window.OfflineInventoryStore = (() => {
     }
 
     function walk(source, range, visit) {
+        if (central) return source.scan(range, visit);
         return new Promise((resolve, reject) => {
             const query = source.openCursor(range);
             query.onerror = () => reject(query.error);
@@ -64,8 +68,8 @@ window.OfflineInventoryStore = (() => {
         });
     }
 
-    const owner = () => localStorage.getItem(ownerKey);
-    const lock = () => localStorage.removeItem(ownerKey);
+    const owner = () => central ? window.OthOffline.account() : localStorage.getItem(ownerKey);
+    const lock = () => central ? window.OthOffline.lock().catch(() => {}) : localStorage.removeItem(ownerKey);
     const state = () => run(['state'], 'readonly', ({state}) => request(state.get('inventory')));
 
     async function withJob(token, names, callback) {
@@ -81,7 +85,7 @@ window.OfflineInventoryStore = (() => {
     }
 
     async function start(account, token, fresh, coordinated) {
-        localStorage.setItem(ownerKey, account);
+        if (!central) localStorage.setItem(ownerKey, account);
         return run(stores, 'readwrite', async ({state, items, thumbnails}) => {
             if (owner() !== account) throw new Error('A bejelentkezett fiók megváltozott.');
             let current = await request(state.get('inventory'));
@@ -270,5 +274,9 @@ window.OfflineInventoryStore = (() => {
     document.querySelector('#sign-in-form')?.addEventListener('submit', lock);
     return {root, ownerKey, owner, lock, state, start, saveThumbnail, thumbnail, savePage, publish,
         collect, inventory, missingThumbnails, release, pending, updatePending, restorePending,
-        authorize(account) { localStorage.setItem(ownerKey, account); }};
+        authorize(account) {
+            if (central) return centralStore().then(module => module.openOnline(account));
+            localStorage.setItem(ownerKey, account);
+        },
+        resume() { return central ? centralStore().then(module => module.resume()) : Promise.resolve(owner()); }};
 })();

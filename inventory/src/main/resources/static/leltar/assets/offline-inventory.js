@@ -214,7 +214,11 @@ window.OfflineInventory = (() => {
             if (document.visibilityState === 'hidden' || probing) return;
             probing = true;
             try {
-                if (!navigator.onLine) { await onAvailability('offline'); return; }
+                if (!navigator.onLine) {
+                    await store.resume().catch(() => null);
+                    await onAvailability('offline');
+                    return;
+                }
                 let account;
                 try {
                     account = await AccountAuth.init({interactive:false, signal:AbortSignal.timeout(5000)});
@@ -222,7 +226,12 @@ window.OfflineInventory = (() => {
                     await onAvailability(unavailable(error) ? 'offline' : 'locked', error.status);
                     return;
                 }
-                store.authorize(account.id);
+                try { await store.authorize(account.id); }
+                catch (error) {
+                    await onAvailability('online');
+                    announce('Az offline másolat zárolva maradt. ' + error.message);
+                    return;
+                }
                 await onAvailability('online');
                 if (Date.now() >= retryAt && (force || Date.now() >= nextUpdate)) {
                     scheduleRefresh(account.id).catch(() => announce('Az offline másolat később frissül.'));
@@ -239,6 +248,10 @@ window.OfflineInventory = (() => {
             else check();
         });
         document.addEventListener('otthontar-reauthenticated', check);
+        document.addEventListener('otthontar-offline-locked', () => {
+            running?.abort();
+            onAvailability('locked');
+        });
         window.addEventListener('storage', event => {
             if (event.key === store.ownerKey && event.oldValue && event.newValue !== event.oldValue) {
                 running?.abort();
@@ -266,6 +279,11 @@ window.OfflineOutbox = (() => {
         synced: 'Szinkronizálva'
     };
     let rows = new Map(), currentOwner, networkReady = false, dismissed = '', running;
+    document.addEventListener('otthontar-offline-locked', () => {
+        rows.clear();
+        currentOwner = null;
+        networkReady = false;
+    });
 
     function account() {
         const owner = OfflineInventory.enabled && store.owner();
@@ -294,6 +312,7 @@ window.OfflineOutbox = (() => {
     }
 
     function merge(data, query, online) {
+        if (!currentOwner || currentOwner !== store.owner()) return data;
         const changes = [...rows.values()].filter(entry => !online || !settled(entry));
         if (!data || !changes.length) return data;
         const places = new Map(data.places.map(place => [place.id, place]));

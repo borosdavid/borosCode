@@ -17,7 +17,7 @@
     if (!supportsPwa) return;
     window.addEventListener('load', async () => {
         try {
-            const registration = await navigator.serviceWorker.register(AccountAuth.url('sw.js'), {scope: AccountAuth.url('leltar'), updateViaCache: 'none'});
+            const registration = await navigator.serviceWorker.register(AccountAuth.url(document.body.dataset.authMode === 'central' ? 'sw.js?auth=central' : 'sw.js'), {scope: AccountAuth.url('leltar'), updateViaCache: 'none'});
             const waiting = () => {
                 const updateReady = Boolean(registration.active && registration.waiting);
                 note.hidden = !updateReady;

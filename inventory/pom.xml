@@ -1,8 +1,10 @@
 <project xmlns="http://maven.apache.org/POM/4.0.0"><modelVersion>4.0.0</modelVersion>
   <parent><groupId>hu.boros</groupId><artifactId>otthon</artifactId><version>1.0.0</version></parent>
   <artifactId>inventory</artifactId>
+  <properties><auth.common.source>${maven.multiModuleProjectDirectory}/.auth-common-ci</auth.common.source></properties>
   <dependencies>
     <dependency><groupId>hu.boroscode</groupId><artifactId>auth-spring</artifactId><version>0.1.0</version></dependency>
+    <dependency><groupId>hu.boroscode</groupId><artifactId>auth-offline-server</artifactId><version>0.1.0</version></dependency>
     <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-webmvc</artifactId></dependency>
     <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-actuator</artifactId></dependency>
     <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-data-jpa</artifactId></dependency>
@@ -15,7 +17,14 @@
     <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-test</artifactId><scope>test</scope></dependency>
     <dependency><groupId>org.springframework.security</groupId><artifactId>spring-security-test</artifactId><scope>test</scope></dependency>
   </dependencies>
-  <build><plugins><plugin><groupId>org.springframework.boot</groupId><artifactId>spring-boot-maven-plugin</artifactId></plugin></plugins></build>
+  <build><resources>
+    <resource><directory>src/main/resources</directory></resource>
+    <resource>
+      <directory>${auth.common.source}/auth-offline</directory>
+      <targetPath>static/leltar/assets/central-vault</targetPath>
+      <includes><include>index.js</include><include>crypto.js</include><include>store.js</include></includes>
+    </resource>
+  </resources><plugins><plugin><groupId>org.springframework.boot</groupId><artifactId>spring-boot-maven-plugin</artifactId></plugin></plugins></build>
   <profiles>
     <profile>
       <id>mysql-it</id>

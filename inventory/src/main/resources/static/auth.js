@@ -7,12 +7,46 @@ window.AccountAuth = (() => {
     const central = authMode === 'central';
     let account = lakbOwner ? {id: lakbOwner, username: lakbUsername} : null;
     const offlineOwner = 'otthontar-offline-owner:' + appRoot;
+    let centralModule, centralStore;
+    function offlineModule() {
+        centralModule ??= import(url('leltar/assets/central-offline.js')).then(module => centralStore = module)
+            .catch(error => { centralModule = null; throw error; });
+        return centralModule;
+    }
+    window.OthOffline = {
+        module:offlineModule,
+        account:() => centralStore?.account() ?? null,
+        lock:() => {
+            centralStore?.clear();
+            return offlineModule().then(module => module.lock());
+        }
+    };
     function lockOffline(unlessOwner) {
         try {
             if (localStorage.getItem(offlineOwner) !== unlessOwner) localStorage.removeItem(offlineOwner);
         } catch {}
+        if (central && (!unlessOwner || (centralStore?.account() && centralStore.account() !== unlessOwner))) {
+            return window.OthOffline.lock().catch(() => {});
+        }
+        return Promise.resolve();
     }
-    document.querySelector('#logout-form')?.addEventListener('submit', event => {
+    const logout = document.querySelector('#logout-form');
+    if (central && logout) {
+        // Observe target handlers first, including the unsaved-changes confirmation.
+        window.addEventListener('submit', async event => {
+            if (event.target !== logout || event.defaultPrevented) return;
+            event.preventDefault();
+            const button = logout.querySelector('button');
+            button.disabled = true;
+            try {
+                await window.OthOffline.lock();
+                HTMLFormElement.prototype.submit.call(logout);
+            } catch {
+                button.disabled = false;
+                window.alert('A helyi adatok zárolása nem sikerült. Próbálj meg újra kijelentkezni.');
+            }
+        });
+    } else logout?.addEventListener('submit', event => {
         queueMicrotask(() => { if (!event.defaultPrevented) lockOffline(); });
     });
     const dialog = document.createElement('dialog');
@@ -42,7 +76,7 @@ window.AccountAuth = (() => {
     }
     async function session({signal, interactive = true} = {}) {
         const response = await fetch(url('api/session'), {cache:'no-store', credentials:'same-origin', signal});
-        if ([401, 403].includes(response.status)) lockOffline();
+        if ([401, 403].includes(response.status)) await lockOffline();
         if (response.status === 401 && interactive) expired();
         if (!response.ok) {
             const error = new Error('Nem sikerült ellenőrizni a bejelentkezést.');
@@ -55,7 +89,7 @@ window.AccountAuth = (() => {
     }
     async function init(options) {
         const current = await session(options);
-        lockOffline(current.id);
+        await lockOffline(current.id);
         if (account && current.id !== account.id) {
             throw Object.assign(new Error('Másik fiók van bejelentkezve. A piszkozat megmarad.'), {status:403});
         }
@@ -65,6 +99,7 @@ window.AccountAuth = (() => {
     async function writeHeaders(signal) {
         const current = await session({signal});
         if (!account || current.id !== account.id) {
+            await lockOffline();
             expired();
             throw Object.assign(new Error('A fiók megváltozott. Jelentkezz be az eredeti fiókkal; a piszkozat megmarad.'), {status:403});
         }
@@ -108,7 +143,7 @@ window.AccountAuth = (() => {
             throw error;
         }
         if(!res.ok) {
-            if (res.status === 401) { lockOffline(); expired(); }
+            if (res.status === 401) { await lockOffline(); expired(); }
             let problem;
             try { problem=JSON.parse(raw); } catch {}
             const error=new Error(problem?.detail || 'A művelet sikertelen ('+res.status+'). Próbáld újra.');

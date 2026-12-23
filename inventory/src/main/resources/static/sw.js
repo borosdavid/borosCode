@@ -3,11 +3,14 @@
 const appPath = path => new URL(path, self.location.href).pathname;
 const root = appPath('./');
 const cachePrefix = root === '/' ? 'otthontar-shell-' : `otthontar-context:${root}:shell-`;
-const VERSION = cachePrefix + 'v20';
+const central = new URL(self.location.href).searchParams.get('auth') === 'central';
+const VERSION = cachePrefix + (central ? 'v21-central' : 'v21');
 const OFFLINE = appPath('offline.html');
 const INVENTORY = appPath('leltar');
 const ASSETS = [OFFLINE, ...['inventory.css','inventory.js','auth.js','photo-input.js','pwa.js',
     'leltar/assets/offline-store.js','leltar/assets/offline-inventory.js','manifest.webmanifest','icons/icon-180.png','icons/icon-192.png','icons/icon-512.png'].map(appPath)];
+if (central) ASSETS.push(...['central-offline.js', 'central-offline-db.js', 'central-vault/index.js',
+    'central-vault/crypto.js', 'central-vault/store.js'].map(x => appPath('leltar/assets/' + x)));
 self.addEventListener('install', event => {
     // addAll is atomic; a failed installation leaves the active worker/cache intact.
     // No skipWaiting: an open editor must not switch application versions mid-save.
