@@ -1,5 +1,11 @@
 # Projektállapot – Otthontár
 
+## OTH-AUTH-03 – Központi hitelesítés és offline migráció – 2026-12-23
+
+- **Státusz** · Dev fejlesztés és automatizált ellenőrzés kész, éles átvétel nyitott.
+- **Megvalósítás** · [Dev 638e16b](https://github.com/borosdavid/borosCode/commit/638e16bec2a2a07444eea1d18c910aa82214af9f), [CI 7/7](https://github.com/borosdavid/borosCode/actions/runs/51365911053). Azonos Otthontár UUID és Lakberendező-session, ellenőrzött, újraindítható titkosított offline másolás, kijelentkezési zárás, meglévő forrásmegőrzés.
+- **Hátralévő** · Valós Keycloak-fiókkötés, fizikai eszközátvétel, Apollo DB/fotó/kulcsmentés és visszaállítás. A privát [tudástár](https://github.com/borosdavid/borosCode-knowledge/blob/main/projects/otthontar/prompts/OTH-AUTH-03.md) és [kiadási jegyzőkönyv](https://github.com/borosdavid/borosCode/blob/638e16bec2a2a07444eea1d18c910aa82214af9f/docs/central-offline-migration.md) adja a részleteket.
+
 ## LAKB-06 – Lakberendező szerkesztőnézetek, 2026-12-10
 
 - **Státusz** · Fejlesztés alatt. A megvalósítás és az elkülönített ellenőrzés elkészült.
