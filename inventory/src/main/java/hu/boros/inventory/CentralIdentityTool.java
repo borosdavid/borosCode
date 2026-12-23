@@ -14,8 +14,7 @@ final class CentralIdentityTool {
     if (args.length != 1 || !args[0].equals("link"))
       throw new IllegalArgumentException("Használat: central-identity link");
     var console = System.console();
-    if (console == null)
-      throw new IllegalStateException("Interaktív, helyi terminál szükséges.");
+    if (console == null) throw new IllegalStateException("Interaktív, helyi terminál szükséges.");
     String account = console.readLine("Ellenőrzött meglévő Otthontár UUID: ");
     String subject = console.readLine("Ellenőrzött Keycloak subject: ");
     if (!"LINK".equals(console.readLine("Az ellenőrzött párosítás mentéséhez írd be: LINK: ")))

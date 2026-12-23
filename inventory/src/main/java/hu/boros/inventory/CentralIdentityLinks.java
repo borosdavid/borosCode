@@ -38,7 +38,9 @@ class CentralIdentityLinks {
     return accounts.findById(ids.getFirst()).filter(account -> account.enabled);
   }
 
-  /** Local operator only: insert, never replace an existing link. Unique constraints cover races. */
+  /**
+   * Local operator only: insert, never replace an existing link. Unique constraints cover races.
+   */
   @Transactional
   public void link(String accountId, String subject) {
     if (!validAccount(accountId)
